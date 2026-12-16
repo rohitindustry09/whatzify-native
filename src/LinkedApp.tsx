@@ -16,9 +16,15 @@ import { StatusScreen } from "./screens/StatusScreen";
 import { TabBar, type Tab } from "./screens/TabBar";
 import { WhatsappScreen } from "./screens/WhatsappScreen";
 import type { Session } from "./session";
-import { colors } from "./theme";
+import { closeCache, openCache } from "./screenCache";
+import { color } from "./ui";
+import { SlideStage } from "./ui/SlideStage";
+import type { Route } from "./ui/slide";
 
-type View_ = { name: "tab" } | { name: "chat"; waId: string };
+const TAB_ORDER: Record<Tab, number> = { home: 0, chats: 1, orders: 2, whatsapp: 3, more: 4 };
+const PAGES_ROUTE: Route = { key: "pages", group: "root", depth: 0, order: 0 };
+
+type View_ = { name: "tab" } | { name: "chat"; waId: string; name_?: string }; // name_ is the customer's name from the row you tapped, shown while the chat loads
 
 type Props = {
   api: Api;
@@ -33,6 +39,8 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   const [more, setMore] = useState<MoreTarget | null>(null); // a page opened from the More tab
   const [view, setView] = useState<View_>({ name: "tab" });
   const [listView, setListView] = useState<ListView>({ filter: "all", typed: "" }); // kept here so coming back from a chat finds the list as it was
+
+  useEffect(() => { openCache(); return closeCache; }, []); // what pages last showed is kept only while this phone stays linked
 
   useEffect(() => {
     // While the app is open an alert still shows as a banner (no sound), so one that arrives on another page is not missed.
@@ -67,26 +75,35 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
     return () => subscription.remove();
   }, [view.name, tab, more]);
 
-  if (view.name === "chat") return <ChatScreen api={api} session={session} waId={view.waId} onBack={() => setView({ name: "tab" })} onSignedOut={onSignedOut} />;
+  const openChat = (waId: string, name?: string) => { setTab("chats"); setView({ name: "chat", waId, name_: name }); }; // back from it lands on the chat list
+  const closeSub = () => setMore(null);
 
-  const openChat = (waId: string) => { setTab("chats"); setView({ name: "chat", waId }); }; // back from it lands on the chat list
-  return (
+  const page = (() => {
+    if (tab === "home") return <HomeScreen api={api} session={session} onOpenChat={openChat} onOpenWhatsapp={() => setTab("whatsapp")} onSignedOut={onSignedOut} />;
+    if (tab === "chats") return <ChatListScreen api={api} session={session} view={listView} onViewChange={setListView} onOpen={openChat} onPhone={() => { setMore("phone"); setTab("more"); }} onSignedOut={onSignedOut} />;
+    if (tab === "orders") return <OrdersScreen api={api} session={session} onSignedOut={onSignedOut} />;
+    if (tab === "whatsapp") return <WhatsappScreen api={api} session={session} onSignedOut={onSignedOut} />;
+    if (more === null) return <MoreScreen shop={session.shop} onOpen={setMore} />;
+    if (more === "assistant") return <AssistantScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
+    if (more === "automations") return <AutomationsScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
+    if (more === "reviews") return <ReviewsScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
+    if (more === "playground") return <PlaygroundScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
+    return <StatusScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} onUnlink={onUnlink} />;
+  })();
+  // Pages slide along the tab bar; a page opened from More slides over it; a chat slides over everything.
+  const pageRoute: Route = { key: tab === "more" ? `more:${more ?? "menu"}` : tab, group: tab, depth: tab === "more" && more !== null ? 1 : 0, order: TAB_ORDER[tab] };
+  const pages = (
     <View style={styles.fill}>
-      <View style={styles.fill}>
-        {tab === "home" ? <HomeScreen api={api} session={session} onOpenChat={openChat} onOpenWhatsapp={() => setTab("whatsapp")} onSignedOut={onSignedOut} /> : null}
-        {tab === "chats" ? <ChatListScreen api={api} session={session} view={listView} onViewChange={setListView} onOpen={openChat} onPhone={() => { setMore("phone"); setTab("more"); }} onSignedOut={onSignedOut} /> : null}
-        {tab === "orders" ? <OrdersScreen api={api} session={session} onSignedOut={onSignedOut} /> : null}
-        {tab === "whatsapp" ? <WhatsappScreen api={api} session={session} onSignedOut={onSignedOut} /> : null}
-        {tab === "more" && more === null ? <MoreScreen shop={session.shop} onOpen={setMore} /> : null}
-        {tab === "more" && more === "assistant" ? <AssistantScreen api={api} session={session} onBack={() => setMore(null)} onSignedOut={onSignedOut} /> : null}
-        {tab === "more" && more === "automations" ? <AutomationsScreen api={api} session={session} onBack={() => setMore(null)} onSignedOut={onSignedOut} /> : null}
-        {tab === "more" && more === "reviews" ? <ReviewsScreen api={api} session={session} onBack={() => setMore(null)} onSignedOut={onSignedOut} /> : null}
-        {tab === "more" && more === "playground" ? <PlaygroundScreen api={api} session={session} onBack={() => setMore(null)} onSignedOut={onSignedOut} /> : null}
-        {tab === "more" && more === "phone" ? <StatusScreen api={api} session={session} onBack={() => setMore(null)} onSignedOut={onSignedOut} onUnlink={onUnlink} /> : null}
-      </View>
+      <SlideStage route={pageRoute}>{page}</SlideStage>
       <TabBar current={tab} onSelect={(next) => { setMore(null); setTab(next); }} />
     </View>
   );
+  const chatRoute: Route = view.name === "chat" ? { key: `chat:${view.waId}`, group: "root", depth: 1, order: 0 } : PAGES_ROUTE;
+  return (
+    <SlideStage route={chatRoute}>
+      {view.name === "chat" ? <ChatScreen api={api} session={session} waId={view.waId} knownName={view.name_} onBack={() => setView({ name: "tab" })} onSignedOut={onSignedOut} /> : pages}
+    </SlideStage>
+  );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1, backgroundColor: colors.paper } });
+const styles = StyleSheet.create({ fill: { flex: 1, backgroundColor: color.bg } });

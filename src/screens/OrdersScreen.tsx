@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { Button, Card, FilterPills, Icon, Tabs, Text, TextField, color, space, type PillItem, type TabItem } from "../ui";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { Button, Card, FilterPills, SearchField, Tabs, Text, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import type { Api, OrderIntent, OrderRow, OrdersData } from "../api";
 import { pairMessage } from "../messages";
 import { ORDER_PERIODS, ORDER_TABS, autoLabel, autoTone, orderSendNotice, periodName } from "../pageFormat";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
+import { pageKey, recall, remember } from "../screenCache";
+import { OrdersSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
 const SEARCH_DEBOUNCE_MS = 400;
 type Props = { api: Api; session: Session; onSignedOut: (notice: string) => void };
@@ -15,15 +18,15 @@ type Filters = { status: string; days: number | null; typed: string };
 export function OrdersScreen({ api, session, onSignedOut }: Props) {
   const [filters, setFilters] = useState<Filters>({ status: "all", days: 7, typed: "" });
   const [query, setQuery] = useState("");
-  const [data, setData] = useState<OrdersData | null>(null);
-  const [shown, setShown] = useState<Filters | null>(null); // the filters the rows on screen belong to
-  const [load, setLoad] = useState<Load>("loading");
+  const [data, setData] = useState<OrdersData | null>(() => recall<OrdersData>(pageKey("orders", "all", 7, "")));
+  const [shown, setShown] = useState<Filters | null>(() => (data === null ? null : { status: "all", days: 7, typed: "" })); // the filters the rows on screen belong to
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const latest = useRef(0);
   const sending = useRef(false);
-  const hasData = useRef(false);
+  const hasData = useRef(data !== null);
   const confirming = useRef(false); // one "Send?" dialog at a time, so two cannot both be confirmed
   const refetch = useRef<(quiet: boolean) => Promise<void>>(async () => {}); // always the newest fetch, even from a dialog opened earlier
 
@@ -39,7 +42,7 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
     const result = await api.orders(session.token, { q: query, days: filters.days, status: filters.status });
     if (mine !== latest.current) return;
     setRefreshing(false);
-    if (result.ok) { hasData.current = true; setData(result); setShown(asked); setLoad("ready"); return; }
+    if (result.ok) { hasData.current = true; remember(pageKey("orders", asked.status, asked.days, asked.typed), result); setData(result); setShown(asked); setLoad("ready"); return; }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
     if (!quiet || !hasData.current) setLoad(result.reason === "network" ? "offline" : "problem");
   }, [api, session.token, filters.status, filters.days, query, onSignedOut]);
@@ -69,7 +72,7 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
     if (confirming.current || sending.current) return;
     confirming.current = true;
     const what = intent === "send_confirmation" ? "order confirmation" : "shipping update";
-    Alert.alert(`Send the ${what}?`, `${order.customer} will get a WhatsApp message about ${order.name}.`, [
+    dialog(`Send the ${what}?`, `${order.customer} will get a WhatsApp message about ${order.name}.`, [
       { text: "Cancel", style: "cancel", onPress: () => { confirming.current = false; } },
       { text: "Send", onPress: () => { confirming.current = false; void send(order, intent); } },
     ], { onDismiss: () => { confirming.current = false; } });
@@ -83,15 +86,16 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
     <View style={styles.fill}>
       <Header title="Orders" subtitle={data && !stale ? `${data.orders.length} of ${data.total} orders · ${periodName(data.days)}` : session.shop} />
       <View style={styles.search}>
-        <TextField
+        <SearchField
           value={filters.typed} onChangeText={(typed) => setFilters({ ...filters, typed })} placeholder="Search order, name, phone or email" autoCorrect={false} autoCapitalize="none"
-          returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search orders" leading={<Icon name="search" size={20} tint={color.iconSecondary} />}
+          returnKeyType="search" accessibilityLabel="Search orders"
         />
         <FilterPills items={periods} selected={String(filters.days)} onSelect={pickPeriod} />
       </View>
       <Tabs items={tabs} selected={filters.status} onSelect={(status) => setFilters({ ...filters, status })} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
-      {data === null || stale ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchOrders(false)} /> : data.error ? (
+      <Swap ready={!(data === null || stale)} fallback={<LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchOrders(false)} skeleton={<OrdersSkeleton />} />}>
+        {data === null || stale ? null : data.error ? (
         <View style={styles.center}>
           <Text style={styles.stateText}>{data.error}</Text>
           <Text variant="bodySm" tone="subdued" style={styles.stateText}>If this mentions access, add the read orders permission to the Whatzify app in Shopify.</Text>
@@ -104,9 +108,10 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchOrders(true); }} tintColor={color.icon} />}
           ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No orders match your search." : "No orders in this period."}</Text>}
           ListFooterComponent={data.capped ? <Text variant="bodySm" tone="subdued" style={styles.footer}>Showing the newest 100 orders in this period. Pick a shorter period to see everything in it.</Text> : undefined}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, dockPad]}
         />
-      )}
+        )}
+      </Swap>
     </View>
   );
 }

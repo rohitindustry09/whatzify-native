@@ -13,6 +13,7 @@ import { PairScreen } from "./src/screens/PairScreen";
 import { createSessionStore, type Session } from "./src/session";
 import { colors } from "./src/theme";
 import { useAppFonts } from "./src/ui/fonts";
+import { DialogHost } from "./src/ui/Dialog";
 
 type Phase = { name: "loading" } | { name: "pair"; notice?: string } | { name: "linked"; session: Session };
 
@@ -57,6 +58,7 @@ export default function App() {
             <LinkedApp session={phase.session} api={api} onSignedOut={onSignedOut} onUnlink={() => onUnlink(phase.session)} />
           </LockGate>
         ) : null}
+        <DialogHost />
       </SafeAreaView>
     </SafeAreaProvider>
   );

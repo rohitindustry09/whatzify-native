@@ -25,6 +25,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
     "cross-env": "^10.1.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
@@ -36,7 +37,8 @@
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "gen:polaris": "node scripts/gen-polaris.mjs",
-    "preview": "cross-env WZ_PREVIEW=1 expo start --web --port 8099"
+    "preview": "cross-env WZ_PREVIEW=1 expo start --web --port 8099",
+    "gen:icons": "node scripts/gen-icons.mjs"
   },
   "private": true
 }

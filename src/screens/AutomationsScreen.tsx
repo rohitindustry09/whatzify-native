@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Card, CardTitle, FilterPills, SwitchRow, Tabs, Text, TextField, color, space, type PillItem, type TabItem } from "../ui";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Button, Card, CardTitle, FilterPills, SwitchRow, Tabs, Text, TextField, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, AutomationLog, AutomationRule, AutomationsData } from "../api";
 import { pairMessage } from "../messages";
 import { saveNotice, shortWhen } from "../pageFormat";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
+import { CardsSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
 type Tab = "orders" | "chat" | "audience" | "activity";
 const TABS: readonly TabItem[] = [{ key: "orders", label: "Order messages" }, { key: "chat", label: "Chat messages" }, { key: "audience", label: "Who receives" }, { key: "activity", label: "Activity" }];
@@ -50,9 +52,10 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
       <Header title="Automations" subtitle={data ? `${on} of ${data.rules.length} on` : session.shop} onBack={onBack} />
       <Tabs items={TABS} selected={tab} onSelect={(key) => setTab(key as Tab)} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
-      {data === null ? <LoadState load={load} onRetry={() => { setLoad("loading"); void fetchData(); }} /> : (
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => { setLoad("loading"); void fetchData(); }} skeleton={<CardsSkeleton cards={3} lines={3} />} />}>
+        {data === null ? null : (
         <KeyboardLift style={styles.fill}>
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.body, dockPad]} keyboardShouldPersistTaps="handled">
             {tab === "orders" ? data.rules.map((r) => <RuleCard key={`${r.kind}${r.enabled}${r.template}`} rule={r} busy={busy} onSave={(fields) => void submit({ intent: "save", kind: r.kind, ...fields })} />) : null}
             {tab === "chat" ? (
               <>
@@ -64,7 +67,8 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
             {tab === "activity" ? <Activity logs={data.logs} busy={busy} onRetry={(id) => void submit({ intent: "retry", logId: id })} /> : null}
           </ScrollView>
         </KeyboardLift>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }
@@ -138,7 +142,7 @@ function Activity({ logs, busy, onRetry }: { logs: AutomationLog[]; busy: boolea
           <Text variant="bodySm" tone="subdued">{shortWhen(l.at)}{l.to ? ` · +${l.to}` : ""}</Text>
           {l.detail ? <Text variant="bodySm" tone="subdued">{l.detail}</Text> : null}
           {l.status === "FAILED" ? (
-            <Button disabled={busy} onPress={() => Alert.alert("Send this message again?", "The customer will get the same message.", [{ text: "Cancel", style: "cancel" }, { text: "Send", onPress: () => onRetry(l.id) }])}>Send again</Button>
+            <Button disabled={busy} onPress={() => dialog("Send this message again?", "The customer will get the same message.", [{ text: "Cancel", style: "cancel" }, { text: "Send", onPress: () => onRetry(l.id) }])}>Send again</Button>
           ) : null}
         </Card>
       ))}

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { FONT_FAMILY, FilterPills, Icon, IconButton, Text, color, radius, space, typeScale, TOUCH, type PillItem } from "../ui";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { FONT_FAMILY, FilterPills, Icon, IconButton, RichText, Text, color, radius, space, typeScale, TOUCH, type PillItem, dialog, Swap } from "../ui";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, PlaygroundData } from "../api";
 import { pairMessage } from "../messages";
 import { playgroundNotice } from "../pageFormat";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, type Load } from "./parts";
+import { ChatSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
 const MAX_TEXT = 500;
 type Item = { kind: "msg" | "typing"; key: string; mine: boolean; body: string };
@@ -64,7 +66,7 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
     }
   };
 
-  const reset = () => Alert.alert("Start this practice chat again?", "Its messages and what the assistant remembers are cleared.", [
+  const reset = () => dialog("Start this practice chat again?", "Its messages and what the assistant remembers are cleared.", [
     { text: "Cancel", style: "cancel" },
     { text: "Start again", style: "destructive", onPress: async () => {
       if (working.current) return;
@@ -93,11 +95,12 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
   const cannotSend = pending !== null || text.trim().length === 0;
   const profiles: PillItem[] = data ? data.profiles.map((p) => ({ key: p.id, label: p.label })) : [];
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, dockPad]}>
       <Header title="AI Playground" subtitle="Practice chat. Nothing is sent to real customers." onBack={onBack} right={
         <IconButton name="reset" label="Start this practice chat again" onPress={reset} />
       } />
-      {data === null ? <LoadState load={load} onRetry={() => { setLoad("loading"); void fetchChat(profile); }} /> : (
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => { setLoad("loading"); void fetchChat(profile); }} skeleton={<ChatSkeleton />} />}>
+        {data === null ? null : (
         <KeyboardLift style={styles.fill}>
           <View style={styles.profiles}><FilterPills items={profiles} selected={profile} onSelect={switchProfile} /></View>
           {notice ? <Notice text={notice} tone="warn" /> : null}
@@ -137,7 +140,8 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
             </>
           )}
         </KeyboardLift>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }
@@ -145,7 +149,7 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
 function Bubble({ mine, body }: { mine: boolean; body: string }) {
   return (
     <View style={[styles.bubble, mine ? styles.mine : styles.theirs]} accessible accessibilityLabel={`${mine ? "Customer" : "Assistant"}: ${body}`}>
-      <Text variant="bodyMd">{body}</Text>
+      <RichText variant="bodyMd">{body}</RichText>
     </View>
   );
 }

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import type { Api, WhatsappCommand, WhatsappData } from "../api";
 import { pairMessage } from "../messages";
 import { connectionHeadline, shortWhen, statusLabel } from "../pageFormat";
 import type { Session } from "../session";
-import { Banner, Button, Card, CardTitle, Icon, Text, color, space } from "../ui";
+import { Banner, Button, Card, CardTitle, Icon, Text, color, space, dialog, Swap } from "../ui";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
+import { useRemembered } from "../screenCache";
+import { WhatsappSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
 const POLL_MS = 5000; // the Shopify page checks about as often
 const MAX_DISCONNECTS_SHOWN = 5;
@@ -13,8 +16,8 @@ type Props = { api: Api; session: Session; onSignedOut: (notice: string) => void
 
 /** The WhatsApp link: its state, and the few safe things to do about it. Scanning a QR code and logging out stay in Shopify admin. */
 export function WhatsappScreen({ api, session, onSignedOut }: Props) {
-  const [data, setData] = useState<WhatsappData | null>(null);
-  const [load, setLoad] = useState<Load>("loading");
+  const [data, setData] = useRemembered<WhatsappData>("whatsapp");
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +57,7 @@ export function WhatsappScreen({ api, session, onSignedOut }: Props) {
   };
 
   const confirmStop = () =>
-    Alert.alert("Stop WhatsApp?", "Customers will not get replies until you press Reconnect.", [
+    dialog("Stop WhatsApp?", "Customers will not get replies until you press Reconnect.", [
       { text: "Cancel", style: "cancel" },
       { text: "Stop", style: "destructive", onPress: () => void run("stop", "Stopping WhatsApp. Press Reconnect to go live again.") },
     ]);
@@ -66,8 +69,10 @@ export function WhatsappScreen({ api, session, onSignedOut }: Props) {
     <View style={styles.fill}>
       <Header title="WhatsApp" subtitle={session.shop} right={data ? <Pill tone={headline?.tone ?? "plain"}>{statusLabel(data.status)}</Pill> : undefined} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
-      {data === null ? <LoadState load={load} onRetry={() => void fetchState(false)} /> : (
-        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchState(true); }} tintColor={color.icon} />}>
+      {data !== null && (load === "offline" || load === "problem") ? <Notice text="Could not refresh. This may not be the latest status." tone="warn" /> : null}
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => void fetchState(false)} skeleton={<WhatsappSkeleton />} />}>
+        {data === null ? null : (
+        <ScrollView contentContainerStyle={[styles.body, dockPad]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchState(true); }} tintColor={color.icon} />}>
           {headline ? (
             <Card>
               <View accessible accessibilityLabel={`${headline.title}. ${headline.text}`} style={styles.hero}>
@@ -115,7 +120,8 @@ export function WhatsappScreen({ api, session, onSignedOut }: Props) {
           ) : null}
           <Text variant="bodySm" tone="subdued" style={styles.note}>To link a new number or log this one out, open Shopify admin on a computer: Whatzify, then WhatsApp connection.</Text>
         </ScrollView>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }

@@ -390,3 +390,47 @@ test("push calls tell signed-out, rate-limited, refused and offline apart", asyn
   const offline = createApi({ baseUrl: BASE, fetchFn: (async () => { throw new Error("down"); }) as typeof fetch, timeoutMs: 50 });
   assert.deepEqual(await offline.push("wzm_x"), { ok: false, reason: "network" });
 });
+
+const PROFILE_BODY = {
+  ok: true,
+  profile: {
+    contact: { waId: "91", name: "Asha", phone: "91", since: "2026-12-01T00:00:00.000Z", status: "open", tags: ["vip"] },
+    interest: { journey: "comparing", interests: ["ganesha"], budgetMax: 3000, notInterestedIn: ["lota"], mood: ["frustrated"], frustrations: 1 },
+    needs: [{ key: "size", value: "6 inch", status: "confirmed" }],
+    questions: [{ topic: "delivery", stage: "requested" }],
+    cart: { lines: [{ title: "Diya", variant: "", qty: 2, price: "999", currency: "INR" }], total: "1998 INR" },
+    orders: { status: "ok", orders: [{ number: "#1042", placed: "2026-12-10", fulfillment: "fulfilled", payment: "paid", cancelled: false, items: ["Diya x2"], total: "1998 INR", tracking: "AB123" }] },
+  },
+};
+
+test("the customer profile is read from its own address and every part is checked", async () => {
+  const { api, calls } = apiWith(() => json(200, PROFILE_BODY));
+  const result = await api.shopper("wzm_x", "a/b?c");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/a%2Fb%3Fc/profile`);
+  assert.equal(calls[0]?.init.method, "GET");
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.equal(result.profile.contact.name, "Asha");
+  assert.deepEqual(result.profile.interest.interests, ["ganesha"]);
+  assert.equal(result.profile.interest.budgetMax, 3000);
+  assert.equal(result.profile.cart.lines[0]?.qty, 2);
+  assert.equal(result.profile.orders.orders[0]?.tracking, "AB123");
+});
+
+test("a profile with missing or wrong-typed parts still opens, with harmless defaults", async () => {
+  const result = await apiWith(() => json(200, { ok: true, profile: { contact: { waId: "91" }, interest: { budgetMax: "lots" }, orders: { status: "weird", orders: [{ number: 5 }] } } })).api.shopper("t", "91");
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.equal(result.profile.contact.name, "+91");
+  assert.equal(result.profile.interest.budgetMax, null);
+  assert.deepEqual(result.profile.cart, { lines: [], total: "" });
+  assert.equal(result.profile.orders.status, "unavailable");
+  assert.deepEqual(result.profile.orders.orders, []);
+});
+
+test("the profile reports a missing chat, a signed out phone and a server fault", async () => {
+  assert.deepEqual(await apiWith(() => json(404, { ok: false })).api.shopper("t", "1"), { ok: false, reason: "not_found" });
+  assert.deepEqual(await apiWith(() => json(401, {})).api.shopper("t", "1"), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => json(500, {})).api.shopper("t", "1"), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.shopper("t", "1"), { ok: false, reason: "server" });
+});

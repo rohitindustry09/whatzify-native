@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import type { Api } from "../src/api";
 import { LinkedApp } from "../src/LinkedApp";
+import { DialogHost } from "../src/ui/Dialog";
 import { LockGate } from "../src/LockGate";
 import { createLockSettings } from "../src/lock";
 import { AssistantScreen } from "../src/screens/AssistantScreen";
@@ -21,14 +23,25 @@ import { useAppFonts } from "../src/ui/fonts";
 import { fakeApi, fakeSession, fakeStorage } from "./fakeApi";
 
 /** Shows the real screens with sample data in a browser: `npm run preview`, then open http://localhost:8099/#/home (or any name in the strip). */
-const api = fakeApi;
 const session = fakeSession;
+const SLOW_MS = 6000;
+
+/** The same sample data, but every answer takes a while, so the loading shapes can be looked at: add ?slow to the address, e.g. #/home?slow */
+function slowly(base: Api): Api {
+  return new Proxy(base, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function") return value;
+      return async (...args: unknown[]) => { await new Promise((resolve) => setTimeout(resolve, SLOW_MS)); return value.apply(target, args); };
+    },
+  });
+}
 const noop = () => undefined;
 const fakeAuth = { hasHardwareAsync: async () => true, isEnrolledAsync: async () => true, authenticateAsync: async () => ({ success: true }) };
 
 type Screen = { tab?: Tab; render: () => ReactNode };
 
-function useScreens(): Record<string, Screen> {
+function useScreens(api: Api): Record<string, Screen> {
   const [listView, setListView] = useState<ListView>({ filter: "all", typed: "" });
   const lockSettings = useMemo(() => createLockSettings(fakeStorage), []);
   return {
@@ -36,7 +49,7 @@ function useScreens(): Record<string, Screen> {
     pair: { render: () => <PairScreen api={api} onPaired={async () => undefined} /> },
     home: { tab: "home", render: () => <HomeScreen api={api} session={session} onOpenChat={noop} onOpenWhatsapp={noop} onSignedOut={noop} /> },
     chats: { tab: "chats", render: () => <ChatListScreen api={api} session={session} view={listView} onViewChange={setListView} onOpen={noop} onPhone={noop} onSignedOut={noop} /> },
-    chat: { render: () => <ChatScreen api={api} session={session} waId="1" onBack={noop} onSignedOut={noop} /> },
+    chat: { render: () => <ChatScreen api={api} session={session} waId="1" knownName="Asha Verma" onBack={noop} onSignedOut={noop} /> },
     orders: { tab: "orders", render: () => <OrdersScreen api={api} session={session} onSignedOut={noop} /> },
     whatsapp: { tab: "whatsapp", render: () => <WhatsappScreen api={api} session={session} onSignedOut={noop} /> },
     more: { tab: "more", render: () => <MoreScreen shop={session.shop} onOpen={noop} /> },
@@ -53,15 +66,19 @@ function useScreens(): Record<string, Screen> {
 }
 
 const fromHash = (): string => (typeof window === "undefined" ? "" : window.location.hash.replace(/^#\/?/, ""));
+const screenName = (hash: string): string => hash.split("?")[0] ?? "";
+const isSlow = (hash: string): boolean => hash.split("?")[1] === "slow";
 
 export default function PreviewApp() {
-  const [name, setName] = useState(fromHash() || "home");
+  const [hash, setHash] = useState(fromHash());
+  const name = screenName(hash) || "home";
+  const api = useMemo(() => (isSlow(hash) ? slowly(fakeApi) : fakeApi), [hash]);
   const [fontsReady, setFontsReady] = useState(false);
   const { ready } = useAppFonts();
-  const screens = useScreens();
+  const screens = useScreens(api);
   useEffect(() => { if (ready) setFontsReady(true); }, [ready]);
   useEffect(() => {
-    const onHash = () => setName(fromHash() || "home");
+    const onHash = () => setHash(fromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -82,6 +99,7 @@ export default function PreviewApp() {
             <>
               <View style={styles.screen}>{current.render()}</View>
               {current.tab ? <TabBar current={current.tab} onSelect={noop} /> : null}
+              <DialogHost />
             </>
           ) : <ActivityIndicator style={styles.screen} />}
         </View>

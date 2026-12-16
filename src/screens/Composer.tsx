@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { FONT_FAMILY, Icon, Tabs, Text, color, radius, space, typeScale, TOUCH, type TabItem } from "../ui";
+import { Button, FONT_FAMILY, Icon, Text, color, radius, space, typeScale, TOUCH } from "../ui";
 import { MAX_REPLY_CHARS } from "../chatActions";
 
 export type ComposerMode = "reply" | "note";
@@ -17,18 +17,22 @@ type Props = {
 };
 
 const LIMIT_WARNING_SHARE = 0.9;
-const MODES: readonly TabItem[] = [{ key: "reply", label: "Reply" }, { key: "note", label: "Private note" }];
 
-/** The box at the bottom of a chat: write a reply to the customer, or a private note only you can see. */
+/** The box at the bottom of a chat: write a reply to the customer. A private note (only you and your team see it) is chosen from the chat's ⋯ menu, and the box says so while it is on. */
 export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause }: Props) {
   const reply = mode === "reply";
   const over = draft.length > MAX_REPLY_CHARS;
   return (
     <View style={styles.bar}>
-      <Tabs items={MODES} selected={mode} onSelect={(key) => onMode(key === "note" ? "note" : "reply")} />
+      {!reply ? (
+        <View style={styles.noteStrip}>
+          <Icon name="note" size={16} tint={color.textWarning} />
+          <Text variant="bodySm" weight="medium" style={styles.noteText}>Private note: only you and your team see it</Text>
+          <Button variant="plain" onPress={() => onMode("reply")}>Back to reply</Button>
+        </View>
+      ) : null}
       <View style={styles.body}>
         {reply && aiWillPause ? <Text variant="bodyXs" tone="subdued">Sending a reply pauses the AI for this chat.</Text> : null}
-        {!reply ? <Text variant="bodyXs" tone="subdued">Only you and your team see notes. The customer never does.</Text> : null}
         {notice ? <Text variant="bodySm" tone="critical" accessibilityLiveRegion="polite">{notice}</Text> : null}
         <View style={styles.row}>
           <TextInput
@@ -62,6 +66,8 @@ export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy,
 const styles = StyleSheet.create({
   bar: { backgroundColor: color.bgSurface, borderTopColor: color.border, borderTopWidth: 1 },
   body: { padding: space.s300, gap: space.s150 },
+  noteStrip: { flexDirection: "row", alignItems: "center", gap: space.s200, paddingLeft: space.s400, paddingRight: space.s200, minHeight: TOUCH, backgroundColor: color.bubbleNote },
+  noteText: { flex: 1 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: space.s200 },
   input: {
     flex: 1, maxHeight: 120, minHeight: TOUCH, borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200,

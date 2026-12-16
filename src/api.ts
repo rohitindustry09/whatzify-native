@@ -22,6 +22,18 @@ export type ChatContact = {
 export type ChatMessage = { id: string; role: string; body: string; status: string; source: string; createdAt: string; cards: unknown[]; error?: string };
 export type ChatResult = { ok: true; contact: ChatContact; messages: ChatMessage[] } | Failure | { ok: false; reason: "not_found" };
 
+/** What the store and the assistant know about one customer: their interests and needs, their cart, and their Shopify orders. */
+export type ShopperOrder = { number: string; placed: string; fulfillment: string; payment: string; cancelled: boolean; items: string[]; total: string; tracking: string };
+export type ShopperProfile = {
+  contact: { waId: string; name: string; phone: string; since: string; status: string; tags: string[] };
+  interest: { journey: string; interests: string[]; budgetMax: number | null; notInterestedIn: string[]; mood: string[]; frustrations: number };
+  needs: { key: string; value: string; status: string }[];
+  questions: { topic: string; stage: string }[];
+  cart: { lines: { title: string; variant: string; qty: number; price: string; currency: string }[]; total: string };
+  orders: { status: "ok" | "none" | "unavailable"; orders: ShopperOrder[] };
+};
+export type ShopperResult = { ok: true; profile: ShopperProfile } | Failure | { ok: false; reason: "not_found" };
+
 export type PulseResult = { ok: true; marker: string } | Failure;
 
 export type HomeChat = { waId: string; name: string; preview: string; unread: number; aiMode: string };
@@ -112,6 +124,7 @@ export type Api = {
   unlink: (token: string) => Promise<UnlinkResult>;
   chats: (token: string, filter: string, query: string) => Promise<ChatListResult>;
   chat: (token: string, waId: string) => Promise<ChatResult>;
+  shopper: (token: string, waId: string) => Promise<ShopperResult>;
   pulse: (token: string) => Promise<PulseResult>;
   act: (token: string, waId: string, action: PhoneAction) => Promise<ActResult>;
   home: (token: string) => Promise<HomeResult>;
@@ -201,6 +214,38 @@ const parseContact = (v: unknown): ChatContact | null => {
 };
 
 const orNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+const parseShopperOrder = (v: unknown): ShopperOrder | null => {
+  const o = asObject(v);
+  const number = o ? str(o.number) : "";
+  if (!o || !number) return null;
+  return { number, placed: str(o.placed), fulfillment: str(o.fulfillment), payment: str(o.payment), cancelled: flag(o.cancelled), items: strings(o.items), total: str(o.total), tracking: str(o.tracking) };
+};
+
+const parseShopper = (v: unknown): ShopperProfile | null => {
+  const o = asObject(v);
+  const contact = o ? asObject(o.contact) : null;
+  const waId = contact ? str(contact.waId) : "";
+  if (!o || !contact || !waId) return null;
+  const interest = asObject(o.interest) ?? {};
+  const cart = asObject(o.cart) ?? {};
+  const orders = asObject(o.orders) ?? {};
+  const kinds = ["ok", "none", "unavailable"] as const;
+  return {
+    contact: { waId, name: str(contact.name, "+" + waId), phone: str(contact.phone), since: str(contact.since), status: str(contact.status, "open"), tags: strings(contact.tags) },
+    interest: {
+      journey: str(interest.journey, "browsing"), interests: strings(interest.interests), budgetMax: typeof interest.budgetMax === "number" && Number.isFinite(interest.budgetMax) ? interest.budgetMax : null,
+      notInterestedIn: strings(interest.notInterestedIn), mood: strings(interest.mood), frustrations: num(interest.frustrations),
+    },
+    needs: rows(o.needs, (n) => { const r = asObject(n); return r && str(r.key) ? { key: str(r.key), value: str(r.value), status: str(r.status) } : null; }),
+    questions: rows(o.questions, (n) => { const r = asObject(n); return r && str(r.topic) ? { topic: str(r.topic), stage: str(r.stage) } : null; }),
+    cart: {
+      lines: rows(cart.lines, (n) => { const r = asObject(n); return r && str(r.title) ? { title: str(r.title), variant: str(r.variant), qty: num(r.qty), price: str(r.price), currency: str(r.currency) } : null; }),
+      total: str(cart.total),
+    },
+    orders: { status: kinds.find((k) => k === orders.status) ?? "unavailable", orders: rows(orders.orders, parseShopperOrder) },
+  };
+};
 
 const parseHomeChat = (v: unknown): HomeChat | null => {
   const o = asObject(v);
@@ -387,6 +432,14 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const contact = raw.status === 200 && raw.body?.ok === true ? parseContact(raw.body.contact) : null;
       if (!contact || !Array.isArray(raw.body?.messages)) return SERVER;
       return { ok: true, contact, messages: rows(raw.body.messages, parseMessage) };
+    },
+    async shopper(token, waId) {
+      const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/profile`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 404) return { ok: false, reason: "not_found" };
+      const profile = raw.status === 200 && raw.body?.ok === true ? parseShopper(raw.body.profile) : null;
+      return profile ? { ok: true, profile } : SERVER;
     },
     async pulse(token) {
       const raw = await request("/api/m/pulse", "GET", undefined, token);

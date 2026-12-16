@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, View } from "react-native";
-import { Avatar, Banner, Button, Icon, IconButton, Text, color, radius, space } from "../ui";
+import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Avatar, Banner, Button, Icon, IconButton, RichText, Text, color, radius, space, dialog, Swap, SlideOver } from "../ui";
+import { CustomerScreen } from "./CustomerScreen";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, ChatContact, ChatMessage, PhoneAction } from "../api";
 import { actionNotice, canSend, menuFor, type MenuItem } from "../chatActions";
 import { modeLabel, stampOf } from "../chatFormat";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
+import { ChatSkeleton } from "../ui/skeletons";
 import { usePulse } from "../usePulse";
 import { ActionSheet } from "./ActionSheet";
 import { Composer, type ComposerMode } from "./Composer";
 import { DetailsSheet } from "./DetailsSheet";
 
-type Props = { api: Api; session: Session; waId: string; onBack: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
 type Sheet = "none" | "menu" | "details";
 
 const SOURCE_LABEL: Record<string, string> = { ai: "AI", agent: "You", automation: "Automation", campaign: "Campaign" };
 const ALERT_AFTER_MENU_MS = 400; // iOS drops an alert shown while the menu is still sliding away
+const AVATAR = 44;
+const HEADER_MIN = 72;
 const BUSY_NOTICE = "One moment, the last action is still running.";
 
 // Actions that create something a repeat would duplicate carry an id, so the server can ignore a retry after a timeout.
@@ -27,7 +31,7 @@ const keyOf = (action: PhoneAction) => ("text" in action ? `${action.type}:${act
 /** Changes whenever the unread count or the newest message does, so a message that arrives right after reading is read too. */
 const unreadSignature = (unread: number, messages: ChatMessage[]) => `${unread}:${messages[messages.length - 1]?.id ?? ""}`;
 
-export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
+export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut }: Props) {
   const [contact, setContact] = useState<ChatContact | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [load, setLoad] = useState<Load>("loading");
@@ -36,6 +40,13 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>("none");
+  const [profileOpen, setProfileOpen] = useState(false); // the customer's page slides over the chat, so the chat and its draft stay as they are
+
+  useEffect(() => { // the Android back button closes the customer's page first
+    if (!profileOpen) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setProfileOpen(false); return true; });
+    return () => subscription.remove();
+  }, [profileOpen]);
   const latest = useRef(0);
   const busyNow = useRef(false); // set at once, so a second tap in the same moment cannot start a second action
   const markedFor = useRef<string | null>(null);
@@ -112,24 +123,29 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
     if (item.action.type === "unread" && contact) markedFor.current = unreadSignature(Math.max(1, contact.unread), messages);
     const go = () => void run(item.action);
     if (!item.confirm) { go(); return; }
-    const ask = () => Alert.alert(`${item.label}?`, item.confirm, [{ text: "Cancel", style: "cancel" }, { text: item.label, style: "destructive", onPress: go }]);
+    const ask = () => dialog(`${item.label}?`, item.confirm, [{ text: "Cancel", style: "cancel" }, { text: item.label, style: "destructive", onPress: go }]);
     if (Platform.OS === "ios") setTimeout(ask, ALERT_AFTER_MENU_MS); else ask();
   };
 
-  const title = contact?.name ?? "Chat";
+  const title = contact?.name ?? knownName ?? "Chat"; // the name from the tapped row shows at once; the rest follows when the chat arrives
   const composerShown = load === "ready" && contact !== null && !contact.blocked;
   const showInfo = contact !== null && (contact.reason !== "" || contact.optedOut || contact.notes !== "" || contact.tags.length > 0);
 
   return (
     <KeyboardLift style={styles.fill}>
       <View style={styles.header}>
-        <IconButton name="arrowLeft" label="Back to chats" onPress={onBack} />
-        {contact ? <Avatar name={title} size={36} /> : <View style={styles.avatarGap} />}
-        <View style={styles.headerText}>
-          <Text variant="bodyMd" weight="semibold" numberOfLines={1} accessibilityRole="header">{title}</Text>
-          {contact ? <Text variant="bodyXs" tone="subdued" numberOfLines={1}>{modeLabel(contact.aiMode)}{contact.status === "resolved" ? " · Resolved" : ""}{contact.pinned ? " · Pinned" : ""}{contact.archived ? " · Archived" : ""}</Text> : null}
-        </View>
-        {contact ? <IconButton name="menuHorizontal" label="Chat actions" onPress={() => setSheet("menu")} /> : null}
+        <IconButton name="arrowLeft" label="Back to chats" onPress={onBack} filled />
+        <Pressable
+          onPress={() => setProfileOpen(true)} disabled={!contact && !knownName} accessibilityRole="button" accessibilityLabel={`Open ${title}'s profile, orders and cart`}
+          style={({ pressed }) => [styles.who, pressed && styles.whoPressed]}
+        >
+          {contact || knownName ? <Avatar name={title} size={AVATAR} /> : <View style={styles.avatarGap} />}
+          <View style={styles.headerText}>
+            <Text variant="bodyLg" weight="semibold" numberOfLines={1} accessibilityRole="header">{title}</Text>
+            {contact ? <Text variant="bodySm" tone="subdued" numberOfLines={1}>{modeLabel(contact.aiMode)}{contact.status === "resolved" ? " · Resolved" : ""}{contact.pinned ? " · Pinned" : ""}{contact.archived ? " · Archived" : ""}</Text> : null}
+          </View>
+        </Pressable>
+        {contact ? <IconButton name="menuHorizontal" label="Chat actions" onPress={() => setSheet("menu")} filled /> : null}
       </View>
 
       {contact && showInfo ? (
@@ -145,7 +161,8 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
         </View>
       ) : null}
 
-      {load === "loading" ? <ActivityIndicator style={styles.center} color={color.icon} /> : null}
+      <Swap ready={load !== "loading"} fallback={<ChatSkeleton />}>
+      {load === "loading" ? null : (<>
       {load === "missing" ? <Text tone="subdued" style={[styles.stateText, styles.center]}>This chat no longer exists.</Text> : null}
       {load === "offline" || load === "problem" ? (
         <View style={styles.center}>
@@ -166,27 +183,35 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
           keyboardShouldPersistTaps="handled"
         />
       ) : null}
+      </>)}
+      </Swap>
 
       {/* Where there is no reply box (a blocked customer, or the chat did not load) an action's error is shown here. */}
       {notice && !composerShown && sheet === "none" ? <View style={styles.banner}><Banner tone="critical">{notice}</Banner></View> : null}
       {load === "ready" && contact?.blocked ? (
         <View style={styles.footer}><Text variant="bodySm" tone="subdued" style={styles.stateText}>This customer is blocked. Unblock them from the ⋯ menu to reply.</Text></View>
       ) : null}
-      {composerShown && contact ? (
+      {(composerShown && contact) || load === "loading" ? (
         <Composer
           draft={draft}
           onDraft={(text) => { setDraft(text); if (notice) setNotice(null); }}
           mode={composerMode}
           onMode={(mode) => { setComposerMode(mode); setNotice(null); }}
           onSend={() => void send()}
-          sendable={canSend(draft, contact, busy)}
+          sendable={contact !== null && canSend(draft, contact, busy)}
           busy={busy}
           notice={notice}
-          aiWillPause={contact.aiMode === "ai"}
+          aiWillPause={contact?.aiMode === "ai"}
         />
       ) : null}
 
-      <ActionSheet visible={sheet === "menu"} items={contact ? menuFor(contact) : []} onClose={() => setSheet("none")} onPick={pick} onDetails={() => setSheet("details")} />
+      <ActionSheet
+        visible={sheet === "menu"} items={contact ? menuFor(contact) : []} onClose={() => setSheet("none")} onPick={pick} onDetails={() => setSheet("details")}
+        mode={composerShown ? composerMode : undefined} onMode={(mode) => { setComposerMode(mode); setNotice(null); setSheet("none"); }}
+      />
+      <SlideOver visible={profileOpen}>
+        <CustomerScreen api={api} session={session} waId={waId} knownName={title} onBack={() => setProfileOpen(false)} onSignedOut={onSignedOut} />
+      </SlideOver>
       <DetailsSheet
         visible={sheet === "details"}
         contact={contact}
@@ -210,7 +235,7 @@ function Bubble({ message, canResend, onResend }: { message: ChatMessage; canRes
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
       <View style={[styles.bubble, { backgroundColor: back }, mine ? styles.cornerMine : styles.cornerTheirs, !mine && styles.bubbleTheirs]}>
         {mine ? <Text variant="bodyXs" weight="semibold" tone="subdued">{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
-        <Text variant="bodyMd" selectable>{message.body}</Text>
+        <RichText variant="bodyMd" selectable>{message.body}</RichText>
         {titles.map((t, i) => (
           <View key={`${i}-${t}`} style={styles.productCard}>
             <Icon name="package" size={16} tint={color.icon} />
@@ -229,9 +254,11 @@ function Bubble({ message, canResend, onResend }: { message: ChatMessage; canRes
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: color.bg },
-  header: { flexDirection: "row", alignItems: "center", gap: space.s200, paddingHorizontal: space.s200, backgroundColor: color.bgSurface, borderBottomColor: color.border, borderBottomWidth: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: space.s200, paddingHorizontal: space.s300, paddingVertical: space.s300, minHeight: HEADER_MIN, backgroundColor: color.bgSurface, borderBottomColor: color.border, borderBottomWidth: 1 },
+  who: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.s300, borderRadius: radius.r300, paddingVertical: space.s100 },
+  whoPressed: { backgroundColor: color.bgFillTransparentSecondary },
   headerText: { flex: 1 },
-  avatarGap: { width: 36, height: 36 },
+  avatarGap: { width: AVATAR, height: AVATAR },
   info: { padding: space.s300, gap: space.s200 },
   infoLines: { gap: space.s025 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s400 },

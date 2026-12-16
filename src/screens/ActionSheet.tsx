@@ -1,11 +1,18 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { MenuItem } from "../chatActions";
+import type { ComposerMode } from "./Composer";
 import { Icon, Text, color, radius, space, TOUCH } from "../ui";
 
-type Props = { visible: boolean; items: MenuItem[]; onClose: () => void; onPick: (item: MenuItem) => void; onDetails: () => void };
+type Props = {
+  visible: boolean; items: MenuItem[]; onClose: () => void; onPick: (item: MenuItem) => void; onDetails: () => void;
+  /** Whether there is a reply box to switch, and which way it is set. A blocked customer has none. */
+  mode?: ComposerMode; onMode?: (mode: ComposerMode) => void;
+};
+
+const MODE_CHOICES: readonly { key: ComposerMode; label: string }[] = [{ key: "reply", label: "Reply to the customer" }, { key: "note", label: "Write a private note" }];
 
 /** The list of things you can do to a chat, shown over the chat as a Polaris-style bottom sheet. Tapping outside it, or Android's back button, closes it. */
-export function ActionSheet({ visible, items, onClose, onPick, onDetails }: Props) {
+export function ActionSheet({ visible, items, onClose, onPick, onDetails, mode, onMode }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* The dimmed area closes the menu for sighted users; it is not one big button for screen readers, so the items stay reachable. */}
@@ -13,6 +20,20 @@ export function ActionSheet({ visible, items, onClose, onPick, onDetails }: Prop
         <View style={styles.sheet} accessibilityViewIsModal>
           <View style={styles.grip} />
           <ScrollView>
+            {mode && onMode ? (
+              <>
+                {MODE_CHOICES.map((choice) => (
+                  <Pressable
+                    key={choice.key} onPress={() => onMode(choice.key)} accessibilityRole="button" accessibilityState={{ selected: mode === choice.key }}
+                    style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+                  >
+                    <Text variant="bodyMd" weight={mode === choice.key ? "semibold" : "regular"}>{choice.label}</Text>
+                    {mode === choice.key ? <Icon name="check" size={20} tint={color.icon} /> : null}
+                  </Pressable>
+                ))}
+                <View style={styles.rule} />
+              </>
+            ) : null}
             {items.map((item) => (
               <Pressable
                 key={item.id}

@@ -25,7 +25,7 @@ const CONTACT: ChatContact = {
 
 const MESSAGES: ChatMessage[] = [
   { id: "m1", role: "user", body: "Hi, do you have the Brass Lord Ganesha statue?", status: "read", source: "customer", createdAt: ago(60), cards: [] },
-  { id: "m2", role: "assistant", body: "Hello Asha! Yes, we have it. Here is the one our customers love most.", status: "read", source: "ai", createdAt: ago(59), cards: [{ title: "Brass Lord Ganesha on Swing" }] },
+  { id: "m2", role: "assistant", body: "Welcome back, Asha! 👋\n\nHere are the details for *Brass Lord Ganesha on Swing*\n\n• *Price:* ₹2,940\n• *Stock:* In stock\n• _Weight:_ 1300 g\n• ~Old price~ ₹3,400\n\n*Product Link:* https://www.thebrasstown.com/products/brass_lord_ganesha", status: "read", source: "ai", createdAt: ago(59), cards: [{ title: "Brass Lord Ganesha on Swing" }] },
   { id: "m3", role: "user", body: "Can I get the Ganesha idol in 6 inch?", status: "read", source: "customer", createdAt: ago(40), cards: [] },
   { id: "m4", role: "note", body: "Custom size request. Ask the workshop if a 6 inch is possible.", status: "sent", source: "agent", createdAt: ago(38), cards: [] },
   { id: "m5", role: "assistant", body: "I am checking this with our team and will come back to you shortly.", status: "delivered", source: "agent", createdAt: ago(30), cards: [] },
@@ -107,6 +107,17 @@ export const fakeApi: Api = {
   unlink: async () => ({ ok: true }),
   chats: (_t, filter) => ok({ filter, q: "", totalUnread: 6, chats: filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS }),
   chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES }),
+  shopper: async () => ({
+    ok: true,
+    profile: {
+      contact: { waId: CONTACT.waId, name: CONTACT.name, phone: CONTACT.phone, since: "2026-11-02T00:00:00.000Z", status: "open", tags: ["vip", "gift"] },
+      interest: { journey: "comparing", interests: ["ganesha idol", "brass diya"], budgetMax: 3000, notInterestedIn: ["lota"], mood: ["says the price is high"], frustrations: 0 },
+      needs: [{ key: "size", value: "6 inch", status: "confirmed" }, { key: "location", value: "Hyderabad", status: "confirmed" }],
+      questions: [{ topic: "delivery", stage: "requested" }, { topic: "price", stage: "answered" }],
+      cart: { lines: [{ title: "Brass Lord Ganesha on Swing", variant: "", qty: 1, price: "2940", currency: "INR" }, { title: "Brass Diya Set", variant: "Large", qty: 2, price: "999", currency: "INR" }], total: "4938 INR" },
+      orders: { status: "ok", orders: [{ number: "#1042", placed: "2026-12-10", fulfillment: "fulfilled", payment: "paid", cancelled: false, items: ["Brass Lakshmi Statue x1"], total: "2699 INR", tracking: "AB123456789IN" }, { number: "#1031", placed: "2026-11-18", fulfillment: "unfulfilled", payment: "pending", cancelled: false, items: ["Brass Urli x1", "Brass Lota x2"], total: "8897 INR", tracking: "" }] },
+    },
+  }),
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
   home: () => ok(HOME),

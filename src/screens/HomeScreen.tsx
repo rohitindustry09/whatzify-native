@@ -4,16 +4,21 @@ import type { Api, HomeData } from "../api";
 import { pairMessage } from "../messages";
 import { connectionHeadline } from "../pageFormat";
 import type { Session } from "../session";
-import { Avatar, Badge, Card, CardTitle, Row, Text, color, space } from "../ui";
+import { stripWhatsapp } from "../whatsappFormat";
+import { Avatar, Badge, Card, CardTitle, Row, Text, color, space, Swap } from "../ui";
+import { ConnectionCard } from "./ConnectionCard";
 import { usePulse } from "../usePulse";
-import { Header, LoadState, Pill, Stat, type Load } from "./parts";
+import { Header, LoadState, Notice, Stat, type Load } from "./parts";
+import { useRemembered } from "../screenCache";
+import { HomeSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
-type Props = { api: Api; session: Session; onOpenChat: (waId: string) => void; onOpenWhatsapp: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; onOpenChat: (waId: string, name: string) => void; onOpenWhatsapp: () => void; onSignedOut: (notice: string) => void };
 
 /** The same numbers as the Shopify Home page: the last 24 hours, and the newest conversations. */
 export function HomeScreen({ api, session, onOpenChat, onOpenWhatsapp, onSignedOut }: Props) {
-  const [data, setData] = useState<HomeData | null>(null);
-  const [load, setLoad] = useState<Load>("loading");
+  const [data, setData] = useRemembered<HomeData>("home");
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
 
@@ -40,23 +45,22 @@ export function HomeScreen({ api, session, onOpenChat, onOpenWhatsapp, onSignedO
   return (
     <View style={styles.fill}>
       <Header title="Home" subtitle={session.shop} />
-      {data === null ? <LoadState load={load} onRetry={() => void fetchHome(false)} /> : (
+      {data !== null && (load === "offline" || load === "problem") ? <Notice text="Could not refresh. Showing the last data." tone="warn" /> : null}
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => void fetchHome(false)} skeleton={<HomeSkeleton />} />}>
+        {data === null ? null : (
         <ScrollView
-          contentContainerStyle={styles.body}
+          contentContainerStyle={[styles.body, dockPad]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchHome(true); }} tintColor={color.icon} />}
         >
           {headline ? (
-            <Card padded={false}>
-              <Row
-                title="WhatsApp"
-                subtitle={data.status === "CONNECTED" && data.phone ? `+${data.phone}` : headline.text}
-                subtitleLines={2}
-                topRight={<Pill tone={headline.tone}>{headline.title}</Pill>}
-                chevron
-                onPress={onOpenWhatsapp}
-                accessibilityLabel={`${headline.title}. ${headline.text} Opens the WhatsApp page.`}
-              />
-            </Card>
+            <ConnectionCard
+              tone={headline.tone}
+              title="WhatsApp"
+              subtitle={data.status === "CONNECTED" && data.phone ? `+${data.phone}` : headline.text}
+              status={headline.title}
+              onPress={onOpenWhatsapp}
+              accessibilityLabel={`${headline.title}. ${headline.text} Opens the WhatsApp page.`}
+            />
           ) : null}
 
           <Text variant="headingSm" tone="subdued" style={styles.section}>Last 24 hours</Text>
@@ -78,16 +82,17 @@ export function HomeScreen({ api, session, onOpenChat, onOpenWhatsapp, onSignedO
                 key={c.waId}
                 leading={<Avatar name={c.name} size={40} />}
                 title={c.name}
-                subtitle={c.preview || "No messages yet"}
+                subtitle={stripWhatsapp(c.preview) || "No messages yet"}
                 topRight={c.unread > 0 ? <Badge tone="success">{`${c.unread} new`}</Badge> : c.aiMode !== "ai" ? <Badge tone="attention">{c.aiMode === "human" ? "Needs human" : "AI paused"}</Badge> : undefined}
                 divider={index < data.recent.length - 1}
-                onPress={() => onOpenChat(c.waId)}
-                accessibilityLabel={`${c.name}${c.unread ? `, ${c.unread} new` : ""}. ${c.preview}`}
+                onPress={() => onOpenChat(c.waId, c.name)}
+                accessibilityLabel={`${c.name}${c.unread ? `, ${c.unread} new` : ""}. ${stripWhatsapp(c.preview)}`}
               />
             ))}
           </Card>
         </ScrollView>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }

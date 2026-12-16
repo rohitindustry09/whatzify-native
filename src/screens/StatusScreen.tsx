@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
-import { Banner, Button, Card, CardTitle, SwitchRow, Text, color, space } from "../ui";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { Banner, Button, Card, CardTitle, SwitchRow, Text, color, space, dialog } from "../ui";
 import type { Api } from "../api";
 import { useLock } from "../LockGate";
 import { enablePush, pushNotice } from "../push";
@@ -8,6 +8,7 @@ import { currentPushSetup } from "../pushSetup";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
 import { Header } from "./parts";
+import { dockPad } from "./dock";
 
 type Props = {
   session: Session;
@@ -59,10 +60,10 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
     setLeaving(true);
     try {
       const confirmed = await onUnlink();
-      if (!confirmed) Alert.alert("Unlinked on this phone", "The server could not be reached. In Shopify admin, open Whatzify, then Mobile app, and sign this phone out there too.");
+      if (!confirmed) dialog("Unlinked on this phone", "The server could not be reached. In Shopify admin, open Whatzify, then Mobile app, and sign this phone out there too.");
     } catch {
       setLeaving(false);
-      Alert.alert("Could not unlink", "This phone could not remove its sign-in. Please try again.");
+      dialog("Could not unlink", "This phone could not remove its sign-in. Please try again.");
     }
   };
 
@@ -71,12 +72,12 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
     setLockBusy(true);
     try {
       if (lock.enabled) {
-        if (!(await lock.turnOff())) Alert.alert("Could not turn the lock off", "Please try again.");
+        if (!(await lock.turnOff())) dialog("Could not turn the lock off", "Please try again.");
         return;
       }
       const result = await lock.turnOn();
-      if (result === "unavailable") Alert.alert("No screen lock on this phone", "Set a fingerprint, face or PIN in your phone's settings first, then turn this on.");
-      else if (result === "failed") Alert.alert("Could not turn the lock on", "The unlock did not work. Please try again.");
+      if (result === "unavailable") dialog("No screen lock on this phone", "Set a fingerprint, face or PIN in your phone's settings first, then turn this on.");
+      else if (result === "failed") dialog("Could not turn the lock on", "The unlock did not work. Please try again.");
     } finally {
       setLockBusy(false);
     }
@@ -103,7 +104,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
   };
 
   const unlink = () =>
-    Alert.alert("Unlink this phone?", "You will need a new code from Shopify admin to link it again.", [
+    dialog("Unlink this phone?", "You will need a new code from Shopify admin to link it again.", [
       { text: "Cancel", style: "cancel" },
       { text: "Unlink", style: "destructive", onPress: () => void startUnlink() },
     ]);
@@ -117,7 +118,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
   return (
     <View style={styles.fill}>
       <Header title="This phone" subtitle="Connection, app lock and notifications" onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, dockPad]}>
         <Card>
           <CardTitle>Linked to</CardTitle>
           <View style={styles.facts}>

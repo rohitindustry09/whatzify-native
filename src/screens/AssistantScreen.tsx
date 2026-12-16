@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, AssistantData } from "../api";
 import { pairMessage } from "../messages";
 import { saveNotice, shortWhen } from "../pageFormat";
 import type { Session } from "../session";
-import { Badge, Button, Card, CardTitle, FilterPills, Row, Text, TextField, color, space, type PillItem } from "../ui";
+import { Badge, Button, Card, CardTitle, FilterPills, Row, Text, TextField, color, space, type PillItem, dialog, Swap } from "../ui";
 import { Header, LoadState, Notice, type Load } from "./parts";
+import { AssistantSkeleton } from "./loadingShapes";
+import { dockPad } from "./dock";
 
 const LENGTHS: readonly PillItem[] = [{ key: "short", label: "Short" }, { key: "medium", label: "Medium" }, { key: "detailed", label: "Detailed" }];
 type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
@@ -44,7 +46,7 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
   };
 
   const restore = (versionId: string, version: number) =>
-    Alert.alert(`Restore version ${version}?`, "It is saved as a new version, so nothing is lost.", [
+    dialog(`Restore version ${version}?`, "It is saved as a new version, so nothing is lost.", [
       { text: "Cancel", style: "cancel" },
       { text: "Restore", onPress: () => void submit({ intent: "restore", versionId }) },
     ]);
@@ -53,9 +55,10 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
     <View style={styles.fill}>
       <Header title="AI assistant" subtitle={data ? `Version ${data.version}` : session.shop} onBack={onBack} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
-      {data === null ? <LoadState load={load} onRetry={() => void fetchData()} /> : (
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => void fetchData()} skeleton={<AssistantSkeleton />} />}>
+        {data === null ? null : (
         <KeyboardLift style={styles.fill}>
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.body, dockPad]} keyboardShouldPersistTaps="handled">
             <BrandCard key={`b${data.storeName}`} data={data} busy={busy} onSave={(storeName) => void submit({ intent: "brand", storeName })} />
             <PersonaCard key={`p${data.version}`} data={data} busy={busy} onSave={(fields) => void submit({ intent: "save", ...fields })} />
             <CardTitle>Earlier versions</CardTitle>
@@ -72,7 +75,8 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
             </Card>
           </ScrollView>
         </KeyboardLift>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }

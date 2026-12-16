@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import type { Api, ReviewBatch, ReviewRowData, ReviewUpcoming, ReviewsData } from "../api";
 import { pairMessage } from "../messages";
 import { askLabel, askTone, periodName, saveNotice, shortWhen, tallyLine } from "../pageFormat";
 import type { Session } from "../session";
-import { Banner, Button, Card, FilterPills, Tabs, Text, color, space, type PillItem, type TabItem } from "../ui";
+import { Banner, Button, Card, FilterPills, Tabs, Text, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import { Header, LoadState, Notice, Pill, Stat, type Load } from "./parts";
+import { pageKey, recall, remember } from "../screenCache";
+import { CardsSkeleton, StatsAndCardsSkeleton } from "../ui/skeletons";
+import { dockPad } from "./dock";
 
 type Tab = "delivered" | "coming" | "sent";
 const TABS: readonly TabItem[] = [{ key: "delivered", label: "Delivered" }, { key: "coming", label: "Coming up" }, { key: "sent", label: "Sent" }];
@@ -18,13 +21,13 @@ type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (not
 export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   const [days, setDays] = useState<number | null>(30);
   const [tab, setTab] = useState<Tab>("delivered");
-  const [data, setData] = useState<ReviewsData | null>(null);
-  const [load, setLoad] = useState<Load>("loading");
+  const [data, setData] = useState<ReviewsData | null>(() => recall<ReviewsData>(pageKey("reviews", 30)));
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
-  const hasData = useRef(false);
+  const hasData = useRef(data !== null);
   const working = useRef(false);
 
   const fetchData = useCallback(async (quiet: boolean) => {
@@ -33,7 +36,7 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
     const result = await api.reviews(session.token, days);
     if (mine !== latest.current) return;
     setRefreshing(false);
-    if (result.ok) { hasData.current = true; setData(result); setLoad("ready"); return; }
+    if (result.ok) { hasData.current = true; remember(pageKey("reviews", days), result); setData(result); setLoad("ready"); return; }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
     if (!quiet || !hasData.current) setLoad(result.reason === "network" ? "offline" : "problem");
     else setNotice({ text: "Could not refresh. Showing the last data.", ok: false });
@@ -44,7 +47,7 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
     return () => { latest.current++; };
   }, [fetchData]);
 
-  const stop = () => Alert.alert("Cancel the waiting messages?", "Messages not sent yet are cancelled. Those people can be asked again later.", [
+  const stop = () => dialog("Cancel the waiting messages?", "Messages not sent yet are cancelled. Those people can be asked again later.", [
     { text: "Keep them", style: "cancel" },
     { text: "Cancel them", style: "destructive", onPress: async () => {
       if (working.current) return;
@@ -96,18 +99,20 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   return (
     <View style={styles.fill}>
       <Header title="Reviews" subtitle={data?.storeName ?? session.shop} onBack={onBack} />
-      {data === null ? <LoadState load={load} onRetry={() => void fetchData(false)} /> : (
+      <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => void fetchData(false)} skeleton={<StatsAndCardsSkeleton />} />}>
+        {data === null ? null : (
         <>
           <Tabs items={TABS} selected={tab} onSelect={(key) => setTab(key as Tab)} />
           <FlatList
-            data={items} keyExtractor={(i) => i.key} contentContainerStyle={styles.list}
+            data={items} keyExtractor={(i) => i.key} contentContainerStyle={[styles.list, dockPad]}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchData(true); }} tintColor={color.icon} />}
-            ListHeaderComponent={current === null ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchData(false)} /> : header ?? undefined}
+            ListHeaderComponent={current === null ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchData(false)} skeleton={<CardsSkeleton cards={2} lines={2} padded={false} />} /> : header ?? undefined}
             ListEmptyComponent={current === null ? undefined : <Text tone="subdued" style={styles.empty}>{empty}</Text>}
             renderItem={({ item }) => (item.t === "row" ? <RowCard row={item.v} /> : item.t === "up" ? <UpcomingCard up={item.v} /> : <BatchCard batch={item.v} />)}
           />
         </>
-      )}
+        )}
+      </Swap>
     </View>
   );
 }

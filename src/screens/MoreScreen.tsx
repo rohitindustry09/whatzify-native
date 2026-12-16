@@ -2,6 +2,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Card, Row, color, space, type IconName } from "../ui";
 import { IconTile } from "../ui/IconTile";
 import { Header } from "./parts";
+import { dockPad } from "./dock";
 
 export type MoreTarget = "assistant" | "automations" | "reviews" | "playground" | "phone";
 const ITEMS: { key: MoreTarget; title: string; text: string; icon: IconName }[] = [
@@ -17,7 +18,7 @@ export function MoreScreen({ shop, onOpen }: { shop: string; onOpen: (target: Mo
   return (
     <View style={styles.fill}>
       <Header title="More" subtitle={shop} />
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView contentContainerStyle={[styles.list, dockPad]}>
         <Card padded={false}>
           {ITEMS.map((i, index) => (
             <Row

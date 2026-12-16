@@ -21,9 +21,9 @@ export function Stat({ label, value, note }: { label: string; value: number | st
 
 export type Load = "loading" | "ready" | "offline" | "problem";
 
-/** What to show while a page has nothing to show yet: a spinner, or why it could not load with a way to try again. */
-export function LoadState({ load, onRetry }: { load: Load; onRetry: () => void }) {
-  if (load === "loading") return <ActivityIndicator style={styles.center} color={color.icon} />;
+/** What to show while a page has nothing to show yet: its loading shape (or a spinner), or why it could not load with a way to try again. */
+export function LoadState({ load, onRetry, skeleton }: { load: Load; onRetry: () => void; skeleton?: ReactNode }) {
+  if (load === "loading") return skeleton ?? <ActivityIndicator style={styles.center} color={color.icon} />;
   if (load === "ready") return null;
   return (
     <View style={styles.center}>

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import type { Api, ChatListData, ChatSummary } from "../api";
 import { modeLabel, stampOf } from "../chatFormat";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
-import { Avatar, Badge, Button, Icon, IconButton, Row, Tabs, Text, TextField, color, radius, space, type TabItem } from "../ui";
+import { stripWhatsapp } from "../whatsappFormat";
+import { Avatar, Badge, Button, Icon, IconButton, Row, SearchField, Tabs, Text, color, radius, space, type TabItem, Swap } from "../ui";
+import { pageKey, recall, remember } from "../screenCache";
+import { ListSkeleton } from "../ui/skeletons";
 import { usePulse } from "../usePulse";
 import { Header } from "./parts";
+import { dockPad } from "./dock";
 
 const FILTERS: readonly { key: string; label: string }[] = [
   { key: "all", label: "All" }, { key: "unread", label: "Unread" }, { key: "human", label: "Needs human" }, { key: "ai", label: "AI" },
@@ -19,19 +23,19 @@ const AVATAR_SIZE = 44;
 export type ListView = { filter: string; typed: string };
 type Props = {
   api: Api; session: Session; view: ListView; onViewChange: (view: ListView) => void;
-  onOpen: (waId: string) => void; onPhone: () => void; onSignedOut: (notice: string) => void;
+  onOpen: (waId: string, name: string) => void; onPhone: () => void; onSignedOut: (notice: string) => void;
 };
 type Load = "loading" | "ready" | "offline" | "problem";
 
 export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPhone, onSignedOut }: Props) {
   const { filter, typed } = view;
   const [query, setQuery] = useState(typed.trim());
-  const [data, setData] = useState<ChatListData | null>(null);
-  const [shown, setShown] = useState<{ filter: string; query: string } | null>(null); // which filter and search the list on screen belongs to
-  const [load, setLoad] = useState<Load>("loading");
+  const [data, setData] = useState<ChatListData | null>(() => recall<ChatListData>(pageKey("chats", filter, typed.trim())));
+  const [shown, setShown] = useState<{ filter: string; query: string } | null>(() => (data === null ? null : { filter, query: typed.trim() })); // which filter and search the list on screen belongs to
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0); // only the newest request may change the screen
-  const hasData = useRef(false);
+  const hasData = useRef(data !== null);
   const setFilter = (next: string) => onViewChange({ filter: next, typed });
   const setTyped = (next: string) => onViewChange({ filter, typed: next });
 
@@ -46,7 +50,7 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
     const result = await api.chats(session.token, filter, query);
     if (mine !== latest.current) return;
     setRefreshing(false);
-    if (result.ok) { hasData.current = true; setData(result); setShown({ filter, query }); setLoad("ready"); return; }
+    if (result.ok) { hasData.current = true; remember(pageKey("chats", filter, query), result); setData(result); setShown({ filter, query }); setLoad("ready"); return; }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
     if (!quiet || !hasData.current) setLoad(result.reason === "network" ? "offline" : "problem"); // a quiet refresh never replaces chats already on screen
   }, [api, session.token, filter, query, onSignedOut]);
@@ -61,38 +65,37 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
   const unread = data?.totalUnread ?? 0;
   // The list on screen answers a different filter or search than the one selected: show the loading or error state, not old rows.
   const stale = shown === null || shown.filter !== filter || shown.query !== query;
-  const tabs: TabItem[] = FILTERS.map((f) => (f.key === "unread" ? { ...f, count: unread } : f));
+  const tabs: TabItem[] = FILTERS.map((f) => (f.key === "unread" && data !== null ? { ...f, count: unread } : f)); // no number until there is one to show
 
   return (
     <View style={styles.fill}>
       <Header title="Chats" subtitle={session.shop} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} />} />
       <View style={styles.search}>
-        <TextField
-          value={typed} onChangeText={setTyped} placeholder="Search name, number or message" autoCorrect={false} autoCapitalize="none" returnKeyType="search"
-          clearButtonMode="while-editing" accessibilityLabel="Search chats" leading={<Icon name="search" size={20} tint={color.iconSecondary} />}
-        />
+        <SearchField value={typed} onChangeText={setTyped} placeholder="Search name, number or message" autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search chats" />
       </View>
       <Tabs items={tabs} selected={filter} onSelect={setFilter} />
 
-      {load === "loading" && stale ? <ActivityIndicator style={styles.center} color={color.icon} /> : null}
-      {(load === "offline" || load === "problem") && stale ? (
-        <View style={styles.center}>
-          <Text tone="subdued" style={styles.centerText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
-          <Button onPress={() => void fetchList(false)}>Try again</Button>
-        </View>
-      ) : null}
-
-      {data !== null && !stale ? (
+      <Swap
+        ready={data !== null && !stale}
+        fallback={(load === "offline" || load === "problem") && stale ? (
+          <View style={styles.center}>
+            <Text tone="subdued" style={styles.centerText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
+            <Button onPress={() => void fetchList(false)}>Try again</Button>
+          </View>
+        ) : <ListSkeleton />}
+      >
+        {data !== null && !stale ? (
         <FlatList
           style={styles.list}
           data={data.chats}
           keyExtractor={(c) => c.waId}
-          renderItem={({ item }) => <ChatRow chat={item} onPress={() => onOpen(item.waId)} />}
+          renderItem={({ item }) => <ChatRow chat={item} onPress={() => onOpen(item.waId, item.name)} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchList(true); }} tintColor={color.icon} />}
           ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No chats match your search." : "No chats here yet."}</Text>}
-          contentContainerStyle={data.chats.length === 0 ? styles.fill : undefined}
+          contentContainerStyle={[data.chats.length === 0 ? styles.fill : null, dockPad]}
         />
-      ) : null}
+        ) : null}
+      </Swap>
     </View>
   );
 }
@@ -106,11 +109,11 @@ function ChatRow({ chat, onPress }: { chat: ChatSummary; onPress: () => void }) 
       title={chat.name}
       titleAdornment={chat.pinned ? <Icon name="pinFilled" size={14} tint={color.iconSecondary} /> : undefined}
       topRight={<Text variant="bodyXs" weight={hasUnread ? "semibold" : "regular"} tone={hasUnread ? "default" : "subdued"}>{stampOf(chat.at)}</Text>}
-      subtitle={chat.preview || "No messages yet"}
+      subtitle={stripWhatsapp(chat.preview) || "No messages yet"}
       bottomRight={hasUnread ? <View style={styles.count}><Text variant="bodyXs" weight="semibold" tone="inverse">{chat.unread > 99 ? "99+" : String(chat.unread)}</Text></View> : undefined}
       footer={needsYou ? <View style={styles.mode}><Badge tone="attention">{modeLabel(chat.aiMode)}</Badge></View> : undefined}
       onPress={onPress}
-      accessibilityLabel={`${chat.name}${hasUnread ? `, ${chat.unread} unread` : ""}${needsYou ? ", needs you" : ""}. ${chat.preview}`}
+      accessibilityLabel={`${chat.name}${hasUnread ? `, ${chat.unread} unread` : ""}${needsYou ? ", needs you" : ""}. ${stripWhatsapp(chat.preview)}`}
     />
   );
 }

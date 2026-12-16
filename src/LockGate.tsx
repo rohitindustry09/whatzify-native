@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, AppState, StyleSheet, View } from "react-native";
-import { Button, Icon, Text, color, radius, space } from "./ui";
+import { AppState, StyleSheet, View } from "react-native";
+import { Button, Icon, Text, color, radius, space, dialog } from "./ui";
 import { enableLock, shouldLockOnReturn, tryUnlock, type LocalAuth, type TurnOnResult } from "./lock";
 
 type Settings = { isEnabled: () => Promise<boolean>; setEnabled: (enabled: boolean) => Promise<void> };
@@ -79,7 +79,7 @@ export function LockGate({ settings, auth, onForget, children }: Props) {
     },
   }), [auth, settings, enabled]);
 
-  const forget = () => Alert.alert("Unlink this phone?", "This signs the phone out of Whatzify and turns the lock off. You will need a new code from Shopify admin to link it again.", [
+  const forget = () => dialog("Unlink this phone?", "This signs the phone out of Whatzify and turns the lock off. You will need a new code from Shopify admin to link it again.", [
     { text: "Cancel", style: "cancel" },
     { text: "Unlink", style: "destructive", onPress: () => { void settings.setEnabled(false).catch(() => undefined).finally(onForget); } },
   ]);
