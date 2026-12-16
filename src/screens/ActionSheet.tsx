@@ -1,16 +1,17 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { MenuItem } from "../chatActions";
-import { colors, space } from "../theme";
+import { Icon, Text, color, radius, space, TOUCH } from "../ui";
 
 type Props = { visible: boolean; items: MenuItem[]; onClose: () => void; onPick: (item: MenuItem) => void; onDetails: () => void };
 
-/** The list of things you can do to a chat, shown over the chat. Tapping outside it, or Android's back button, closes it. */
+/** The list of things you can do to a chat, shown over the chat as a Polaris-style bottom sheet. Tapping outside it, or Android's back button, closes it. */
 export function ActionSheet({ visible, items, onClose, onPick, onDetails }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* The dimmed area closes the menu for sighted users; it is not one big button for screen readers, so the items stay reachable. */}
       <Pressable style={styles.backdrop} onPress={onClose} accessible={false}>
         <View style={styles.sheet} accessibilityViewIsModal>
+          <View style={styles.grip} />
           <ScrollView>
             {items.map((item) => (
               <Pressable
@@ -20,15 +21,17 @@ export function ActionSheet({ visible, items, onClose, onPick, onDetails }: Prop
                 accessibilityState={{ selected: item.selected === true }}
                 style={({ pressed }) => [styles.item, pressed && styles.pressed]}
               >
-                <Text style={[styles.label, item.confirm ? styles.danger : null]}>{item.label}</Text>
-                {item.selected ? <Text style={styles.tick}>✓</Text> : null}
+                <Text variant="bodyMd" tone={item.confirm ? "critical" : "default"} weight={item.selected ? "semibold" : "regular"}>{item.label}</Text>
+                {item.selected ? <Icon name="check" size={20} tint={color.icon} /> : null}
               </Pressable>
             ))}
+            <View style={styles.rule} />
             <Pressable onPress={onDetails} accessibilityRole="button" style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
-              <Text style={styles.label}>Tags and notes</Text>
+              <Text variant="bodyMd">Tags and notes</Text>
+              <Icon name="chevronRight" size={20} tint={color.iconSecondary} />
             </Pressable>
             <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
-              <Text style={styles.muted}>Close</Text>
+              <Text variant="bodyMd" tone="subdued">Close</Text>
             </Pressable>
           </ScrollView>
         </View>
@@ -38,12 +41,10 @@ export function ActionSheet({ visible, items, onClose, onPick, onDetails }: Prop
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(20,32,27,0.4)", justifyContent: "flex-end" },
-  sheet: { maxHeight: "75%", backgroundColor: colors.card, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingVertical: space.s },
-  item: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48, paddingHorizontal: space.m },
-  label: { color: colors.ink, fontSize: 16 },
-  danger: { color: colors.danger },
-  muted: { color: colors.muted, fontSize: 16 },
-  tick: { color: colors.accent, fontSize: 18, fontWeight: "700" },
-  pressed: { backgroundColor: colors.paper },
+  backdrop: { flex: 1, backgroundColor: color.backdrop, justifyContent: "flex-end" },
+  sheet: { maxHeight: "75%", backgroundColor: color.bgSurface, borderTopLeftRadius: radius.r400, borderTopRightRadius: radius.r400, paddingBottom: space.s200 },
+  grip: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, marginVertical: space.s200, backgroundColor: color.borderSecondary },
+  item: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: TOUCH + 4, paddingHorizontal: space.s400 },
+  pressed: { backgroundColor: color.bgSurfaceHover },
+  rule: { height: 1, marginVertical: space.s100, backgroundColor: color.border },
 });

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "549057443483",
+    "project_id": "whatzify-d121b",
+    "storage_bucket": "whatzify-d121b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549057443483:android:e243aaa53866e9278eb83e",
+        "android_client_info": {
+          "package_name": "com.ryul_ez.whatzifynative"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoUFUDEAM91k-4JFO5JBX6YEpAQiyA_vU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

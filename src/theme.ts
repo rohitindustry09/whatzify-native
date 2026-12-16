@@ -1,17 +1,19 @@
 import { Platform } from "react-native";
+import { color } from "./ui/tokens";
 
+/** The screens' original colour names, now drawn from Polaris. New code uses `ui/tokens` directly. */
 export const colors = {
-  paper: "#F6F3EC",
-  card: "#FFFFFF",
-  ink: "#14201B",
-  muted: "#5C6B64",
-  line: "#DDD8CC",
-  accent: "#0F7B5F",
-  accentInk: "#FFFFFF",
-  danger: "#B3261E",
-  dangerSoft: "#FBEAE8",
-  okSoft: "#E4F2EC",
-  warnSoft: "#FBF1DC",
+  paper: color.bg,
+  card: color.bgSurface,
+  ink: color.text,
+  muted: color.textSecondary,
+  line: color.border,
+  accent: color.bgFillBrand,
+  accentInk: color.textBrandOnBgFill,
+  danger: color.textCritical,
+  dangerSoft: color.bgSurfaceCritical,
+  okSoft: color.bgSurfaceSuccess,
+  warnSoft: color.bgSurfaceCaution,
 } as const;
 
 export const mono = Platform.select({ ios: "Menlo", default: "monospace" });

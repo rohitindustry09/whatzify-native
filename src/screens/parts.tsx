@@ -1,25 +1,20 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import type { Tone } from "../pageFormat";
-import { colors, space } from "../theme";
+import { Badge, Banner, Button, PageHeader, Text, badgeToneOf, bannerToneOf, color, radius, space } from "../ui";
 
-const TONE_BACK: Record<Tone, string> = { ok: colors.okSoft, warn: colors.warnSoft, info: colors.okSoft, bad: colors.dangerSoft, plain: colors.paper };
-const TONE_INK: Record<Tone, string> = { ok: colors.accent, warn: colors.ink, info: colors.accent, bad: colors.danger, plain: colors.muted };
-
+/** A status label, such as "Sent" or "Needs you". */
 export function Pill({ tone, children }: { tone: Tone; children: string }) {
-  return (
-    <View style={[styles.pill, { backgroundColor: TONE_BACK[tone] }]}>
-      <Text style={[styles.pillText, { color: TONE_INK[tone] }]}>{children}</Text>
-    </View>
-  );
+  return <Badge tone={badgeToneOf(tone)}>{children}</Badge>;
 }
 
+/** One number with its name under it, for the row of figures at the top of a page. */
 export function Stat({ label, value, note }: { label: string; value: number | string; note?: string }) {
   return (
     <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ""}`}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-      {note ? <Text style={styles.statNote}>{note}</Text> : null}
+      <Text variant="bodySm" tone="subdued">{label}</Text>
+      <Text variant="headingLg" weight="bold" style={styles.statValue}>{String(value)}</Text>
+      {note ? <Text variant="bodyXs" tone="subdued">{note}</Text> : null}
     </View>
   );
 }
@@ -28,63 +23,46 @@ export type Load = "loading" | "ready" | "offline" | "problem";
 
 /** What to show while a page has nothing to show yet: a spinner, or why it could not load with a way to try again. */
 export function LoadState({ load, onRetry }: { load: Load; onRetry: () => void }) {
-  if (load === "loading") return <ActivityIndicator style={styles.center} color={colors.accent} />;
+  if (load === "loading") return <ActivityIndicator style={styles.center} color={color.icon} />;
   if (load === "ready") return null;
   return (
     <View style={styles.center}>
-      <Text style={styles.stateText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
-      <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => [styles.retry, pressed && styles.pressed]}><Text style={styles.retryText}>Try again</Text></Pressable>
+      <Text tone="subdued" style={styles.centerText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
+      <Button onPress={onRetry}>Try again</Button>
     </View>
   );
 }
 
-export function Header({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
-  return (
-    <View style={styles.header}>
-      <View style={styles.headerRow}>
-        <Text style={styles.title} accessibilityRole="header">{title}</Text>
-        {right}
-      </View>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-    </View>
-  );
+/** The title of a page, with a quieter line under it, an optional back arrow, and actions at the right. */
+export function Header({ title, subtitle, right, onBack }: { title: string; subtitle?: string; right?: ReactNode; onBack?: () => void }) {
+  return <PageHeader title={title} subtitle={subtitle} right={right} onBack={onBack} />;
 }
 
+/** A message at the top of a page, in the colour of what it says. */
 export function Notice({ text, tone }: { text: string; tone: Tone }) {
   return (
-    <View style={[styles.notice, { backgroundColor: TONE_BACK[tone] }]} accessibilityLiveRegion="polite">
-      <Text style={[styles.noticeText, { color: tone === "plain" ? colors.ink : TONE_INK[tone] }]}>{text}</Text>
+    <View style={styles.notice}>
+      <Banner tone={bannerToneOf(tone)}>{text}</Banner>
     </View>
   );
 }
 
+/** Shared styles for the screens that have not moved onto the parts yet. */
 export const common = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.paper },
-  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: space.m, gap: 6 },
-  button: { borderRadius: 10, paddingVertical: 11, paddingHorizontal: space.m, alignItems: "center", borderColor: colors.line, borderWidth: 1, backgroundColor: colors.card },
-  buttonPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
-  buttonText: { color: colors.ink, fontSize: 14, fontWeight: "700" },
-  buttonTextPrimary: { color: colors.accentInk },
+  fill: { flex: 1, backgroundColor: color.bg },
+  card: { backgroundColor: color.bgSurface, borderColor: color.borderSecondary, borderWidth: 1, borderRadius: radius.r300, padding: space.s400, gap: space.s200 },
+  button: { borderRadius: radius.r200, minHeight: 44, paddingHorizontal: space.s400, alignItems: "center", justifyContent: "center", borderColor: color.border, borderWidth: 1, backgroundColor: color.bgSurface },
+  buttonPrimary: { backgroundColor: color.bgFillBrand, borderColor: color.bgFillBrand },
+  buttonText: { color: color.text, fontSize: 16, fontWeight: "600" },
+  buttonTextPrimary: { color: color.textBrandOnBgFill },
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.7 },
 });
 
 const styles = StyleSheet.create({
-  pill: { alignSelf: "flex-start", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  pillText: { fontSize: 12, fontWeight: "700" },
-  stat: { flexBasis: "30%", flexGrow: 1, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 14, padding: space.m, gap: 2 },
-  statValue: { color: colors.ink, fontSize: 26, fontWeight: "800" },
-  statLabel: { color: colors.muted, fontSize: 12, fontWeight: "600" },
-  statNote: { color: colors.muted, fontSize: 11 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.l, gap: space.m },
-  stateText: { color: colors.muted, fontSize: 15, textAlign: "center" },
-  retry: { borderColor: colors.line, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: space.l },
-  retryText: { color: colors.ink, fontWeight: "600" },
-  pressed: { opacity: 0.7 },
-  header: { padding: space.m, gap: 2, borderBottomColor: colors.line, borderBottomWidth: 1, backgroundColor: colors.card },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { color: colors.ink, fontSize: 26, fontWeight: "700" },
-  subtitle: { color: colors.muted, fontSize: 12 },
-  notice: { borderRadius: 10, padding: space.m, marginHorizontal: space.m, marginTop: space.s },
-  noticeText: { fontSize: 14, fontWeight: "600" },
+  stat: { flexBasis: "30%", flexGrow: 1, backgroundColor: color.bgSurface, borderColor: color.borderSecondary, borderWidth: 1, borderRadius: radius.r300, padding: space.s300, gap: space.s025 },
+  statValue: { fontSize: 28, lineHeight: 34 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s400 },
+  centerText: { textAlign: "center" },
+  notice: { marginHorizontal: space.s400, marginTop: space.s200 },
 });

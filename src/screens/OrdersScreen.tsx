@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { Button, Card, FilterPills, Icon, Tabs, Text, TextField, color, space, type PillItem, type TabItem } from "../ui";
 import type { Api, OrderIntent, OrderRow, OrdersData } from "../api";
 import { pairMessage } from "../messages";
 import { ORDER_PERIODS, ORDER_TABS, autoLabel, autoTone, orderSendNotice, periodName } from "../pageFormat";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
-import { Header, LoadState, Notice, Pill, common, type Load } from "./parts";
+import { Header, LoadState, Notice, Pill, type Load } from "./parts";
 
 const SEARCH_DEBOUNCE_MS = 400;
 type Props = { api: Api; session: Session; onSignedOut: (notice: string) => void };
@@ -76,32 +76,34 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
   };
 
   const stale = shown === null || shown.status !== filters.status || shown.days !== filters.days || shown.typed !== query;
+  const periods: PillItem[] = ORDER_PERIODS.map((p) => ({ key: String(p.days), label: p.label }));
+  const tabs: TabItem[] = ORDER_TABS.map((t) => ({ key: t.key, label: t.label, count: data && !stale ? data.counts[t.key] : undefined }));
+  const pickPeriod = (key: string) => setFilters({ ...filters, days: key === "null" ? null : Number(key) });
   return (
-    <View style={common.fill}>
+    <View style={styles.fill}>
       <Header title="Orders" subtitle={data && !stale ? `${data.orders.length} of ${data.total} orders · ${periodName(data.days)}` : session.shop} />
-      <View style={styles.filters}>
-        <TextInput
-          style={styles.search} value={filters.typed} onChangeText={(typed) => setFilters({ ...filters, typed })} placeholder="Search order, name, phone or email"
-          placeholderTextColor={colors.muted} autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search orders"
+      <View style={styles.search}>
+        <TextField
+          value={filters.typed} onChangeText={(typed) => setFilters({ ...filters, typed })} placeholder="Search order, name, phone or email" autoCorrect={false} autoCapitalize="none"
+          returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search orders" leading={<Icon name="search" size={20} tint={color.iconSecondary} />}
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {ORDER_PERIODS.map((p) => <Chip key={String(p.days)} label={p.label} on={filters.days === p.days} onPress={() => setFilters({ ...filters, days: p.days })} />)}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {ORDER_TABS.map((t) => <Chip key={t.key} label={`${t.label}${data && !stale && data.counts[t.key] !== undefined ? ` (${data.counts[t.key]})` : ""}`} on={filters.status === t.key} onPress={() => setFilters({ ...filters, status: t.key })} />)}
-        </ScrollView>
+        <FilterPills items={periods} selected={String(filters.days)} onSelect={pickPeriod} />
       </View>
+      <Tabs items={tabs} selected={filters.status} onSelect={(status) => setFilters({ ...filters, status })} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {data === null || stale ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchOrders(false)} /> : data.error ? (
-        <View style={styles.center}><Text style={styles.stateText}>{data.error}</Text><Text style={styles.hint}>If this mentions access, add the read orders permission to the Whatzify app in Shopify.</Text></View>
+        <View style={styles.center}>
+          <Text style={styles.stateText}>{data.error}</Text>
+          <Text variant="bodySm" tone="subdued" style={styles.stateText}>If this mentions access, add the read orders permission to the Whatzify app in Shopify.</Text>
+        </View>
       ) : (
         <FlatList
           data={data.orders}
           keyExtractor={(o) => o.id}
           renderItem={({ item }) => <OrderCard order={item} busy={busy === item.id} onSend={confirmSend} />}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchOrders(true); }} tintColor={colors.accent} />}
-          ListEmptyComponent={<Text style={styles.empty}>{query ? "No orders match your search." : "No orders in this period."}</Text>}
-          ListFooterComponent={data.capped ? <Text style={styles.hint}>Showing the newest 100 orders in this period. Pick a shorter period to see everything in it.</Text> : undefined}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchOrders(true); }} tintColor={color.icon} />}
+          ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No orders match your search." : "No orders in this period."}</Text>}
+          ListFooterComponent={data.capped ? <Text variant="bodySm" tone="subdued" style={styles.footer}>Showing the newest 100 orders in this period. Pick a shorter period to see everything in it.</Text> : undefined}
           contentContainerStyle={styles.list}
         />
       )}
@@ -109,24 +111,16 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
   );
 }
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function OrderCard({ order, busy, onSend }: { order: OrderRow; busy: boolean; onSend: (order: OrderRow, intent: OrderIntent) => void }) {
   const cancelled = order.fulfillment === "cancelled";
   return (
-    <View style={common.card}>
+    <Card>
       <View style={styles.top}>
-        <Text style={styles.name}>{order.name}</Text>
-        <Text style={styles.total}>{order.total}</Text>
+        <Text variant="headingMd">{order.name}</Text>
+        <Text variant="bodyMd" weight="semibold">{order.total}</Text>
       </View>
-      <Text style={styles.line}>{order.customer} · {order.placed}</Text>
-      <Text style={styles.items} numberOfLines={2}>{order.items}</Text>
+      <Text variant="bodySm" tone="subdued">{order.customer} · {order.placed}</Text>
+      <Text variant="bodyMd" numberOfLines={2}>{order.items}</Text>
       <View style={styles.pills}>
         <Pill tone={order.payment === "paid" ? "ok" : "warn"}>{order.payment || "payment unknown"}</Pill>
         <Pill tone={cancelled ? "bad" : /unfulfilled/.test(order.fulfillment) ? "warn" : "ok"}>{order.fulfillment || "no status"}</Pill>
@@ -136,37 +130,23 @@ function OrderCard({ order, busy, onSend }: { order: OrderRow; busy: boolean; on
       </View>
       {cancelled ? null : (
         <View style={styles.buttons}>
-          <Pressable disabled={busy} onPress={() => onSend(order, "send_confirmation")} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, styles.flex, busy && common.disabled, pressed && common.pressed]}>
-            <Text style={common.buttonText}>{busy ? "Sending…" : order.conf ? "Send confirmation again" : "Send confirmation"}</Text>
-          </Pressable>
-          <Pressable disabled={busy} onPress={() => onSend(order, "send_shipping")} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, styles.flex, busy && common.disabled, pressed && common.pressed]}>
-            <Text style={common.buttonText}>{busy ? "Sending…" : order.ship ? "Send shipping again" : "Send shipping update"}</Text>
-          </Pressable>
+          <Button fullWidth disabled={busy} onPress={() => onSend(order, "send_confirmation")}>{busy ? "Sending…" : order.conf ? "Send confirmation again" : "Send confirmation"}</Button>
+          <Button fullWidth disabled={busy} onPress={() => onSend(order, "send_shipping")}>{busy ? "Sending…" : order.ship ? "Send shipping again" : "Send shipping update"}</Button>
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  filters: { padding: space.m, gap: space.s, backgroundColor: colors.card, borderBottomColor: colors.line, borderBottomWidth: 1 },
-  search: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.m, paddingVertical: 10, fontSize: 15, color: colors.ink },
-  chips: { gap: space.s, paddingVertical: 2 },
-  chip: { borderRadius: 16, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.card },
-  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { color: colors.ink, fontSize: 13, fontWeight: "600" },
-  chipTextOn: { color: colors.accentInk },
-  list: { padding: space.m, gap: space.s },
+  fill: { flex: 1, backgroundColor: color.bg },
+  search: { paddingHorizontal: space.s400, paddingBottom: space.s200, gap: space.s200 },
+  list: { padding: space.s400, gap: space.s300 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  name: { color: colors.ink, fontSize: 17, fontWeight: "700" },
-  total: { color: colors.ink, fontSize: 15, fontWeight: "600" },
-  line: { color: colors.muted, fontSize: 13 },
-  items: { color: colors.ink, fontSize: 14 },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  buttons: { flexDirection: "row", gap: space.s, marginTop: space.s },
-  flex: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.l, gap: space.m },
-  stateText: { color: colors.ink, fontSize: 15, textAlign: "center" },
-  hint: { color: colors.muted, fontSize: 13, textAlign: "center", padding: space.m },
-  empty: { color: colors.muted, fontSize: 15, textAlign: "center", marginTop: space.xl },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: space.s150, marginTop: space.s100 },
+  buttons: { gap: space.s200, marginTop: space.s200 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s300 },
+  stateText: { textAlign: "center" },
+  footer: { textAlign: "center", padding: space.s300 },
+  empty: { textAlign: "center", marginTop: space.s800 },
 });

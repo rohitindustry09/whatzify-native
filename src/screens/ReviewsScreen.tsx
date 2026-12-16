@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import type { Api, ReviewBatch, ReviewRowData, ReviewUpcoming, ReviewsData } from "../api";
 import { pairMessage } from "../messages";
 import { askLabel, askTone, periodName, saveNotice, shortWhen, tallyLine } from "../pageFormat";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
-import { Header, LoadState, Notice, Pill, Stat, common, type Load } from "./parts";
+import { Banner, Button, Card, FilterPills, Tabs, Text, color, space, type PillItem, type TabItem } from "../ui";
+import { Header, LoadState, Notice, Pill, Stat, type Load } from "./parts";
 
 type Tab = "delivered" | "coming" | "sent";
-const TABS: { key: Tab; label: string }[] = [{ key: "delivered", label: "Delivered" }, { key: "coming", label: "Coming up" }, { key: "sent", label: "Sent" }];
+const TABS: readonly TabItem[] = [{ key: "delivered", label: "Delivered" }, { key: "coming", label: "Coming up" }, { key: "sent", label: "Sent" }];
 const PERIODS: (number | null)[] = [7, 30, 90, null];
+const PERIOD_PILLS: readonly PillItem[] = PERIODS.map((p) => ({ key: String(p), label: p === null ? "All" : `${p} days` }));
 type Item = { t: "row"; key: string; v: ReviewRowData } | { t: "up"; key: string; v: ReviewUpcoming } | { t: "batch"; key: string; v: ReviewBatch };
 type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
 
@@ -73,52 +74,39 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
         <Stat label="Asked" value={asked} />
         <Stat label="Waiting" value={current.queue.waiting} />
       </View>
-      <Pill tone={current.cfg.autoEnabled ? "ok" : "plain"}>
-        {current.cfg.autoEnabled ? `Automatic: on · ${current.cfg.delayDays} days after delivery · ${current.cfg.sendFromHour}:00 to ${current.cfg.sendToHour}:00` : "Automatic requests are off"}
-      </Pill>
-      {current.error ? <Notice text={current.error} tone="warn" /> : null}
-      {!current.connected ? <Notice text="WhatsApp is not connected, so review requests cannot go out." tone="warn" /> : null}
-      {!current.cfg.hasReviewLink ? <Text style={styles.hint}>No Google review link is set. Add it in Shopify admin under Reviews to send review requests.</Text> : null}
+      <Banner tone={current.cfg.autoEnabled ? "success" : "info"}>
+        {current.cfg.autoEnabled ? `Automatic requests are on: ${current.cfg.delayDays} days after delivery, between ${current.cfg.sendFromHour}:00 and ${current.cfg.sendToHour}:00.` : "Automatic requests are off."}
+      </Banner>
+      {current.error ? <Banner tone="warning">{current.error}</Banner> : null}
+      {!current.connected ? <Banner tone="warning">WhatsApp is not connected, so review requests cannot go out.</Banner> : null}
+      {!current.cfg.hasReviewLink ? <Banner tone="info">No Google review link is set. Add it in Shopify admin under Reviews to send review requests.</Banner> : null}
       {current.queue.waiting > 0 ? (
-        <View style={common.card}>
-          <Text style={styles.strong}>{current.queue.waiting} {current.queue.waiting === 1 ? "message is" : "messages are"} waiting to go out</Text>
-          {current.queue.next ? <Text style={styles.hint}>Next one: {shortWhen(current.queue.next)}</Text> : null}
-          <Pressable disabled={busy} onPress={stop} accessibilityRole="button" style={({ pressed }) => [common.button, busy && common.disabled, pressed && common.pressed]}><Text style={common.buttonText}>Cancel waiting messages</Text></Pressable>
-        </View>
+        <Card>
+          <Text variant="bodyMd" weight="semibold">{current.queue.waiting} {current.queue.waiting === 1 ? "message is" : "messages are"} waiting to go out</Text>
+          {current.queue.next ? <Text variant="bodySm" tone="subdued">Next one: {shortWhen(current.queue.next)}</Text> : null}
+          <Button disabled={busy} onPress={stop}>Cancel waiting messages</Button>
+        </Card>
       ) : null}
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }} style={[styles.tab, tab === t.key && styles.tabOn]}>
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {tab === "delivered" ? (
-        <View style={styles.periods}>
-          {PERIODS.map((p) => (
-            <Pressable key={String(p)} onPress={() => setDays(p)} accessibilityRole="button" accessibilityState={{ selected: p === days }} style={[styles.chip, p === days && styles.chipOn]}>
-              <Text style={[styles.chipText, p === days && styles.chipTextOn]}>{p === null ? "All" : `${p} days`}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
+      {tab === "delivered" ? <FilterPills items={PERIOD_PILLS} selected={String(days)} onSelect={(key) => setDays(key === "null" ? null : Number(key))} /> : null}
     </View>
   );
 
   const empty = tab === "delivered" ? "No delivered orders in this period." : tab === "coming" ? (current?.cfg.autoEnabled ? "Nothing is scheduled right now." : "Automatic requests are off, so nothing is scheduled.") : "No review requests have been sent yet.";
   return (
-    <View style={common.fill}>
-      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}><Text style={styles.backText}>‹ More</Text></Pressable>
-      <Header title="Reviews" subtitle={data?.storeName ?? session.shop} />
+    <View style={styles.fill}>
+      <Header title="Reviews" subtitle={data?.storeName ?? session.shop} onBack={onBack} />
       {data === null ? <LoadState load={load} onRetry={() => void fetchData(false)} /> : (
-        <FlatList
-          data={items} keyExtractor={(i) => i.key} contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchData(true); }} />}
-          ListHeaderComponent={current === null ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchData(false)} /> : header ?? undefined}
-          ListEmptyComponent={current === null ? undefined : <Text style={styles.empty}>{empty}</Text>}
-          renderItem={({ item }) => (item.t === "row" ? <RowCard row={item.v} /> : item.t === "up" ? <UpcomingCard up={item.v} /> : <BatchCard batch={item.v} />)}
-        />
+        <>
+          <Tabs items={TABS} selected={tab} onSelect={(key) => setTab(key as Tab)} />
+          <FlatList
+            data={items} keyExtractor={(i) => i.key} contentContainerStyle={styles.list}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchData(true); }} tintColor={color.icon} />}
+            ListHeaderComponent={current === null ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchData(false)} /> : header ?? undefined}
+            ListEmptyComponent={current === null ? undefined : <Text tone="subdued" style={styles.empty}>{empty}</Text>}
+            renderItem={({ item }) => (item.t === "row" ? <RowCard row={item.v} /> : item.t === "up" ? <UpcomingCard up={item.v} /> : <BatchCard batch={item.v} />)}
+          />
+        </>
       )}
     </View>
   );
@@ -127,62 +115,48 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
 function RowCard({ row }: { row: ReviewRowData }) {
   const state = row.ask?.state ?? "none";
   return (
-    <View style={[common.card, styles.gap]}>
+    <Card>
       <View style={styles.line}>
-        <Text style={[styles.strong, styles.flex]}>{row.order} · {row.customer}</Text>
+        <Text variant="bodyMd" weight="semibold" style={styles.flex}>{row.order} · {row.customer}</Text>
         <Pill tone={askTone(state)}>{askLabel(state)}</Pill>
       </View>
-      <Text style={styles.hint}>{row.product}{row.more > 0 ? ` + ${row.more} more` : ""}</Text>
-      <Text style={styles.hint}>Delivered {shortWhen(row.deliveredAt)}{row.estimated ? " (estimated)" : ""}{row.phone ? ` · ${row.phone}` : ""}</Text>
-      {row.blocked ? <Pill tone="warn">{row.blocked}</Pill> : null}
-      {row.ask?.detail ? <Text style={styles.hint}>{row.ask.detail}</Text> : null}
-    </View>
+      <Text variant="bodySm" tone="subdued">{row.product}{row.more > 0 ? ` + ${row.more} more` : ""}</Text>
+      <Text variant="bodySm" tone="subdued">Delivered {shortWhen(row.deliveredAt)}{row.estimated ? " (estimated)" : ""}{row.phone ? ` · ${row.phone}` : ""}</Text>
+      {row.blocked ? <View style={styles.start}><Pill tone="warn">{row.blocked}</Pill></View> : null}
+      {row.ask?.detail ? <Text variant="bodySm" tone="subdued">{row.ask.detail}</Text> : null}
+    </Card>
   );
 }
 
 function UpcomingCard({ up }: { up: ReviewUpcoming }) {
   return (
-    <View style={[common.card, styles.gap]}>
-      <Text style={styles.strong}>{up.order} · {up.customer}</Text>
-      <Text style={styles.hint}>{up.product}</Text>
-      <Text style={styles.hint}>Will be asked {shortWhen(up.due)}</Text>
-    </View>
+    <Card>
+      <Text variant="bodyMd" weight="semibold">{up.order} · {up.customer}</Text>
+      <Text variant="bodySm" tone="subdued">{up.product}</Text>
+      <Text variant="bodySm" tone="subdued">Will be asked {shortWhen(up.due)}</Text>
+    </Card>
   );
 }
 
 function BatchCard({ batch }: { batch: ReviewBatch }) {
   return (
-    <View style={[common.card, styles.gap]}>
-      <Text style={styles.strong}>{batch.source === "auto" ? "Automatic" : "Manual"} · {shortWhen(batch.at)}</Text>
-      <Text style={styles.hint}>{tallyLine(batch.tally)}</Text>
+    <Card>
+      <Text variant="bodyMd" weight="semibold">{batch.source === "auto" ? "Automatic" : "Manual"} · {shortWhen(batch.at)}</Text>
+      <Text variant="bodySm" tone="subdued">{tallyLine(batch.tally)}</Text>
       {batch.people.map((p) => (
-        <Text key={`${batch.batchId}-${p.order}`} style={styles.person}>{p.customer || "Customer"} · {p.order} · {askLabel(p.state)}</Text>
+        <Text key={`${batch.batchId}-${p.order}`} variant="bodySm">{p.customer || "Customer"} · {p.order} · {askLabel(p.state)}</Text>
       ))}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  back: { paddingHorizontal: space.m, paddingTop: space.s },
-  backText: { color: colors.accent, fontSize: 16, fontWeight: "700" },
-  list: { padding: space.m, gap: space.s },
-  headerBody: { gap: space.s, paddingBottom: space.s },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  strong: { color: colors.ink, fontSize: 15, fontWeight: "700" },
-  hint: { color: colors.muted, fontSize: 12 },
-  person: { color: colors.ink, fontSize: 13 },
-  line: { flexDirection: "row", alignItems: "center", gap: space.s },
+  fill: { flex: 1, backgroundColor: color.bg },
+  list: { padding: space.s400, gap: space.s300 },
+  headerBody: { gap: space.s300, paddingBottom: space.s100 },
+  stats: { flexDirection: "row", flexWrap: "wrap", gap: space.s200 },
+  line: { flexDirection: "row", alignItems: "center", gap: space.s200 },
   flex: { flex: 1 },
-  gap: { gap: 4 },
-  tabs: { flexDirection: "row", gap: 6 },
-  tab: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: "center", backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1 },
-  tabOn: { backgroundColor: colors.okSoft },
-  tabText: { color: colors.muted, fontSize: 13, fontWeight: "700" },
-  tabTextOn: { color: colors.accent },
-  periods: { flexDirection: "row", gap: space.s, flexWrap: "wrap" },
-  chip: { borderRadius: 16, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.card },
-  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { color: colors.ink, fontSize: 13, fontWeight: "600" },
-  chipTextOn: { color: colors.accentInk },
-  empty: { color: colors.muted, fontSize: 14, textAlign: "center", marginTop: space.l },
+  start: { alignSelf: "flex-start" },
+  empty: { textAlign: "center", marginTop: space.s600 },
 });

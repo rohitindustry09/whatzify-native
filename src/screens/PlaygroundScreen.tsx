@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { FONT_FAMILY, FilterPills, Icon, IconButton, Text, color, radius, space, typeScale, TOUCH, type PillItem } from "../ui";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, PlaygroundData } from "../api";
 import { pairMessage } from "../messages";
 import { playgroundNotice } from "../pageFormat";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
-import { Header, LoadState, Notice, common, type Load } from "./parts";
+import { Header, LoadState, Notice, type Load } from "./parts";
 
 const MAX_TEXT = 500;
 type Item = { kind: "msg" | "typing"; key: string; mine: boolean; body: string };
@@ -90,42 +90,48 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
     : [];
   const showing = data !== null && data.profile.id === profile;
   const cartCount = data ? data.cart.reduce((n, l) => n + l.qty, 0) : 0;
+  const cannotSend = pending !== null || text.trim().length === 0;
+  const profiles: PillItem[] = data ? data.profiles.map((p) => ({ key: p.id, label: p.label })) : [];
   return (
-    <View style={common.fill}>
-      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}><Text style={styles.backText}>‹ More</Text></Pressable>
-      <Header title="AI Playground" subtitle="Practice chat. Nothing is sent to real customers." right={
-        <Pressable onPress={reset} accessibilityRole="button" accessibilityLabel="Start this practice chat again" style={({ pressed }) => [styles.reset, pressed && common.pressed]}><Text style={styles.resetText}>Start again</Text></Pressable>
+    <View style={styles.fill}>
+      <Header title="AI Playground" subtitle="Practice chat. Nothing is sent to real customers." onBack={onBack} right={
+        <IconButton name="reset" label="Start this practice chat again" onPress={reset} />
       } />
       {data === null ? <LoadState load={load} onRetry={() => { setLoad("loading"); void fetchChat(profile); }} /> : (
-        <KeyboardLift style={common.fill}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-            {data.profiles.map((p) => (
-              <Pressable key={p.id} onPress={() => switchProfile(p.id)} accessibilityRole="button" accessibilityState={{ selected: p.id === profile }} style={[styles.chip, p.id === profile && styles.chipOn]}>
-                <Text style={[styles.chipText, p.id === profile && styles.chipTextOn]}>{p.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+        <KeyboardLift style={styles.fill}>
+          <View style={styles.profiles}><FilterPills items={profiles} selected={profile} onSelect={switchProfile} /></View>
           {notice ? <Notice text={notice} tone="warn" /> : null}
-          {!showing ? <ActivityIndicator style={styles.spinner} color={colors.accent} /> : (
+          {!showing ? <ActivityIndicator style={styles.spinner} color={color.icon} /> : (
             <>
-              <Text style={styles.info}>
-                Cart: {cartCount} {cartCount === 1 ? "item" : "items"}{data.lastIntent ? ` · Last answer: ${data.lastIntent}${data.lastSource ? ` (${data.lastSource})` : ""}` : ""}
-                {data.memory ? `\n${data.memory}` : ""}
-              </Text>
-              {items.length === 0 ? <Text style={styles.empty}>Say hello as {data.profile.name}, or tap an idea below.</Text> : null}
+              <View style={styles.info}>
+                <Icon name="cart" size={16} tint={color.iconSecondary} />
+                <Text variant="bodySm" tone="subdued" style={styles.infoText}>
+                  Cart: {cartCount} {cartCount === 1 ? "item" : "items"}{data.lastIntent ? ` · Last answer: ${data.lastIntent}${data.lastSource ? ` (${data.lastSource})` : ""}` : ""}
+                  {data.memory ? `\n${data.memory}` : ""}
+                </Text>
+              </View>
+              {items.length === 0 ? <Text tone="subdued" style={styles.empty}>Say hello as {data.profile.name}, or tap an idea below.</Text> : null}
               <FlatList
-                inverted data={items} keyExtractor={(i) => i.key} style={common.fill} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (item.kind === "typing" ? <Text style={styles.typing} accessibilityLiveRegion="polite">The assistant is writing…</Text> : <Bubble mine={item.mine} body={item.body} />)}
+                inverted data={items} keyExtractor={(i) => i.key} style={styles.fill} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled"
+                renderItem={({ item }) => (item.kind === "typing" ? <Text variant="bodySm" tone="subdued" style={styles.typing} accessibilityLiveRegion="polite">The assistant is writing…</Text> : <Bubble mine={item.mine} body={item.body} />)}
               />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.ideaRow} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.ideaRow} contentContainerStyle={styles.ideas} keyboardShouldPersistTaps="handled">
                 {data.scenarios.map((s) => (
-                  <Pressable key={s} onPress={() => setText(s)} accessibilityRole="button" accessibilityLabel={`Use: ${s}`} style={styles.idea}><Text style={styles.ideaText}>{s}</Text></Pressable>
+                  <Pressable key={s} onPress={() => setText(s)} accessibilityRole="button" accessibilityLabel={`Use: ${s}`} style={({ pressed }) => [styles.idea, pressed && styles.ideaPressed]}>
+                    <Text variant="bodySm" tone="subdued">{s}</Text>
+                  </Pressable>
                 ))}
               </ScrollView>
               <View style={styles.composer}>
-                <TextInput style={styles.input} value={text} onChangeText={setText} placeholder={`Message as ${data.profile.name}`} placeholderTextColor={colors.muted} multiline maxLength={MAX_TEXT} accessibilityLabel="Practice message" />
-                <Pressable disabled={pending !== null || text.trim().length === 0} onPress={() => void send(text)} accessibilityRole="button" accessibilityLabel="Send" style={({ pressed }) => [styles.send, (pending !== null || text.trim().length === 0) && common.disabled, pressed && common.pressed]}>
-                  <Text style={styles.sendText}>Send</Text>
+                <TextInput
+                  style={styles.input} value={text} onChangeText={setText} placeholder={`Message as ${data.profile.name}`} placeholderTextColor={color.textSecondary}
+                  multiline maxLength={MAX_TEXT} accessibilityLabel="Practice message"
+                />
+                <Pressable
+                  disabled={cannotSend} onPress={() => void send(text)} accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: cannotSend }}
+                  style={({ pressed }) => [styles.send, cannotSend && styles.sendOff, pressed && !cannotSend && styles.sendPressed]}
+                >
+                  <Icon name="send" size={20} tint={cannotSend ? color.textDisabled : color.textBrandOnBgFill} />
                 </Pressable>
               </View>
             </>
@@ -139,37 +145,33 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
 function Bubble({ mine, body }: { mine: boolean; body: string }) {
   return (
     <View style={[styles.bubble, mine ? styles.mine : styles.theirs]} accessible accessibilityLabel={`${mine ? "Customer" : "Assistant"}: ${body}`}>
-      <Text style={[styles.bubbleText, mine && styles.mineText]}>{body}</Text>
+      <Text variant="bodyMd">{body}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  back: { paddingHorizontal: space.m, paddingTop: space.s },
-  backText: { color: colors.accent, fontSize: 16, fontWeight: "700" },
-  reset: { borderColor: colors.line, borderWidth: 1, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
-  resetText: { color: colors.ink, fontSize: 13, fontWeight: "700" },
-  chipRow: { flexGrow: 0, borderBottomColor: colors.line, borderBottomWidth: 1, backgroundColor: colors.card },
-  chips: { paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s },
-  chip: { borderRadius: 16, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.card },
-  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { color: colors.ink, fontSize: 13, fontWeight: "600" },
-  chipTextOn: { color: colors.accentInk },
-  spinner: { marginTop: space.l },
-  info: { color: colors.muted, fontSize: 12, paddingHorizontal: space.m, paddingTop: space.s },
-  thread: { padding: space.m, gap: space.s },
-  empty: { color: colors.muted, fontSize: 14, textAlign: "center", marginTop: space.l },
-  bubble: { maxWidth: "85%", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
-  mine: { alignSelf: "flex-end", backgroundColor: colors.accent },
-  theirs: { alignSelf: "flex-start", backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1 },
-  bubbleText: { color: colors.ink, fontSize: 15 },
-  mineText: { color: colors.accentInk },
-  typing: { color: colors.muted, fontSize: 12, alignSelf: "flex-start" },
+  fill: { flex: 1, backgroundColor: color.bg },
+  profiles: { paddingHorizontal: space.s400, paddingBottom: space.s100 },
+  spinner: { marginTop: space.s600 },
+  info: { flexDirection: "row", alignItems: "flex-start", gap: space.s150, paddingHorizontal: space.s400, paddingVertical: space.s100 },
+  infoText: { flex: 1 },
+  thread: { padding: space.s400, gap: space.s200 },
+  empty: { textAlign: "center", marginTop: space.s600 },
+  bubble: { maxWidth: "85%", borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200 },
+  mine: { alignSelf: "flex-end", backgroundColor: color.bubbleMine, borderBottomRightRadius: radius.r100 },
+  theirs: { alignSelf: "flex-start", backgroundColor: color.bgSurface, borderColor: color.borderSecondary, borderWidth: 1, borderBottomLeftRadius: radius.r100 },
+  typing: { alignSelf: "flex-start" },
   ideaRow: { flexGrow: 0 },
-  idea: { borderRadius: 14, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.paper },
-  ideaText: { color: colors.muted, fontSize: 12 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.s, padding: space.m, borderTopColor: colors.line, borderTopWidth: 1, backgroundColor: colors.card },
-  input: { flex: 1, maxHeight: 120, backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.m, paddingVertical: 10, fontSize: 15, color: colors.ink },
-  send: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: space.m },
-  sendText: { color: colors.accentInk, fontWeight: "700" },
+  ideas: { paddingHorizontal: space.s400, paddingVertical: space.s150, gap: space.s200 },
+  idea: { borderRadius: radius.rfull, borderColor: color.border, borderWidth: 1, paddingHorizontal: space.s300, paddingVertical: space.s150, backgroundColor: color.bgSurface },
+  ideaPressed: { backgroundColor: color.bgSurfaceHover },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.s200, padding: space.s300, borderTopColor: color.border, borderTopWidth: 1, backgroundColor: color.bgSurface },
+  input: {
+    flex: 1, maxHeight: 120, minHeight: TOUCH, borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200, color: color.text, backgroundColor: color.inputBgSurface,
+    fontFamily: FONT_FAMILY.regular, fontSize: typeScale.bodyMd.fontSize, lineHeight: typeScale.bodyMd.lineHeight,
+  },
+  send: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.bgFillBrand },
+  sendOff: { backgroundColor: color.bgFillDisabled },
+  sendPressed: { backgroundColor: color.bgFillBrandHover },
 });

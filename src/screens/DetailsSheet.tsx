@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { KeyboardLift } from "../KeyboardLift";
 import type { ChatContact } from "../api";
-import { colors, space } from "../theme";
+import { Badge, Banner, Button, Icon, Text, TextField, color, radius, space } from "../ui";
 
 type Props = {
   visible: boolean;
@@ -23,49 +23,51 @@ export function DetailsSheet({ visible, contact, busy, notice, onClose, onTag, o
   useEffect(() => { if (visible) setNotes(contact?.notes ?? ""); }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps -- start from the saved notes each time it opens
 
   const unchanged = notes.trim() === (contact?.notes ?? "").trim(); // the server trims notes, so a trailing space is not a change
+  const tooLong = notes.length > MAX_NOTES;
   const addTag = async () => {
     const clean = tag.trim();
     if (!clean || busy) return;
     if (await onTag(clean, true)) setTag("");
   };
+  const tags = contact?.tags ?? [];
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardLift style={styles.backdrop}>
         <View style={styles.sheet} accessibilityViewIsModal>
-          <Text style={styles.heading} accessibilityRole="header">Tags and notes</Text>
-          {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}
+          <View style={styles.grip} />
+          <Text variant="headingMd" accessibilityRole="header">Tags and notes</Text>
+          {notice ? <Banner tone="critical">{notice}</Banner> : null}
 
-          <Text style={styles.label}>Tags (tap one to remove it)</Text>
-          <View style={styles.tags}>
-            {(contact?.tags ?? []).map((t) => (
-              <Pressable key={t} onPress={() => void onTag(t, false)} disabled={busy} accessibilityRole="button" accessibilityLabel={`Remove tag ${t}`} style={styles.tag}>
-                <Text style={styles.tagText}>{t}  ✕</Text>
-              </Pressable>
-            ))}
-            {(contact?.tags ?? []).length === 0 ? <Text style={styles.empty}>No tags yet.</Text> : null}
+          <View style={styles.group}>
+            <Text variant="bodySm" weight="medium" tone="subdued">Tags (tap one to remove it)</Text>
+            <View style={styles.tags}>
+              {tags.map((t) => (
+                <Pressable key={t} onPress={() => void onTag(t, false)} disabled={busy} accessibilityRole="button" accessibilityLabel={`Remove tag ${t}`} hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }} style={styles.tag}>
+                  <Badge tone="info">{t}</Badge>
+                  <Icon name="x" size={14} tint={color.iconSecondary} />
+                </Pressable>
+              ))}
+              {tags.length === 0 ? <Text variant="bodySm" tone="subdued">No tags yet.</Text> : null}
+            </View>
+            <View style={styles.row}>
+              <View style={styles.grow}>
+                <TextField value={tag} onChangeText={setTag} placeholder="New tag, for example vip" autoCapitalize="none" accessibilityLabel="New tag" onSubmitEditing={() => void addTag()} />
+              </View>
+              <Button variant="secondary" onPress={() => void addTag()} disabled={busy || !tag.trim()} accessibilityLabel="Add tag">Add</Button>
+            </View>
           </View>
-          <View style={styles.row}>
-            <TextInput value={tag} onChangeText={setTag} placeholder="New tag, for example vip" placeholderTextColor={colors.muted} style={styles.input} autoCapitalize="none" accessibilityLabel="New tag" onSubmitEditing={() => void addTag()} />
-            <Pressable onPress={() => void addTag()} disabled={busy || !tag.trim()} accessibilityRole="button" accessibilityLabel="Add tag" style={[styles.button, (busy || !tag.trim()) && styles.off]}>
-              <Text style={styles.buttonText}>Add</Text>
-            </Pressable>
-          </View>
 
-          <Text style={styles.label}>Notes about this customer</Text>
-          <TextInput value={notes} onChangeText={setNotes} multiline placeholder="For example: prefers delivery after 6 pm" placeholderTextColor={colors.muted} style={[styles.input, styles.notes]} accessibilityLabel="Notes about this customer" />
-          {notes.length > MAX_NOTES ? <Text style={styles.notice}>{notes.length}/{MAX_NOTES} - too long</Text> : null}
+          <TextField
+            label="Notes about this customer" value={notes} onChangeText={setNotes} rows={4} placeholder="For example: prefers delivery after 6 pm"
+            error={tooLong ? `${notes.length}/${MAX_NOTES} - too long` : undefined} accessibilityLabel="Notes about this customer"
+          />
 
           <View style={styles.row}>
-            <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.secondaryText}>Close</Text></Pressable>
-            <Pressable
-              onPress={() => void onSaveNotes(notes)}
-              disabled={busy || notes.length > MAX_NOTES || unchanged}
-              accessibilityRole="button"
-              style={[styles.button, styles.grow, (busy || notes.length > MAX_NOTES || unchanged) && styles.off]}
-            >
-              <Text style={styles.buttonText}>Save notes</Text>
-            </Pressable>
+            <Button variant="secondary" onPress={onClose}>Close</Button>
+            <View style={styles.grow}>
+              <Button variant="primary" fullWidth onPress={() => void onSaveNotes(notes)} disabled={busy || tooLong || unchanged}>Save notes</Button>
+            </View>
           </View>
         </View>
       </KeyboardLift>
@@ -74,23 +76,12 @@ export function DetailsSheet({ visible, contact, busy, notice, onClose, onTag, o
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(20,32,27,0.4)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: space.m, gap: space.s },
-  heading: { color: colors.ink, fontSize: 18, fontWeight: "700" },
-  label: { color: colors.muted, fontSize: 13, fontWeight: "600" },
-  notice: { color: colors.danger, fontSize: 13 },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  tag: { backgroundColor: colors.okSoft, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12 },
-  tagText: { color: colors.accent, fontWeight: "600", fontSize: 13 },
-  empty: { color: colors.muted, fontSize: 13 },
-  row: { flexDirection: "row", gap: space.s, alignItems: "center" },
-  input: { flex: 1, minHeight: 44, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: colors.ink, fontSize: 15, backgroundColor: colors.paper },
-  notes: { flex: 0, minHeight: 90, maxHeight: 160, textAlignVertical: "top" },
-  button: { height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent, paddingHorizontal: space.m },
+  backdrop: { flex: 1, backgroundColor: color.backdrop, justifyContent: "flex-end" },
+  sheet: { backgroundColor: color.bgSurface, borderTopLeftRadius: radius.r400, borderTopRightRadius: radius.r400, padding: space.s400, paddingTop: 0, gap: space.s300 },
+  grip: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, marginVertical: space.s200, backgroundColor: color.borderSecondary },
+  group: { gap: space.s200 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: space.s200, alignItems: "center" },
+  tag: { flexDirection: "row", alignItems: "center", gap: space.s100 },
+  row: { flexDirection: "row", gap: space.s200, alignItems: "center" },
   grow: { flex: 1 },
-  off: { opacity: 0.4 },
-  buttonText: { color: colors.accentInk, fontWeight: "700", fontSize: 15 },
-  secondary: { height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", borderColor: colors.line, borderWidth: 1, paddingHorizontal: space.m },
-  secondaryText: { color: colors.ink, fontWeight: "600", fontSize: 15 },
-  pressed: { opacity: 0.7 },
 });

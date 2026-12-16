@@ -1,16 +1,18 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api } from "../api";
 import { formatCode, isCompleteCode } from "../code";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
-import { colors, mono, space } from "../theme";
+import { mono } from "../theme";
+import { Banner, Button, Icon, Text, TextField, color, radius, space, TOUCH } from "../ui";
 
 type Props = { api: Api; notice?: string; onPaired: (session: Session) => void | Promise<void> };
 
 const DEFAULT_PHONE_NAME = Platform.OS === "ios" ? "iPhone" : "Android phone";
 const SAVE_FAILED = "The phone linked, but could not save its sign-in. Make a new code and try again.";
+const STEPS = ["In Shopify admin, open Whatzify, then Mobile app.", "Choose Show a pairing code.", "Type the code here. It works once, for 5 minutes."];
 
 export function PairScreen({ api, notice, onPaired }: Props) {
   const [code, setCode] = useState("");
@@ -43,67 +45,63 @@ export function PairScreen({ api, notice, onPaired }: Props) {
   return (
     <KeyboardLift style={styles.fill}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.brand}>Whatzify</Text>
-        <Text style={styles.title}>Link this phone to your store</Text>
+        <View style={styles.brandRow}>
+          <View style={styles.mark}><Icon name="chat" size={22} tint={color.textBrandOnBgFill} /></View>
+          <Text variant="headingLg" weight="bold">Whatzify</Text>
+        </View>
+        <Text variant="headingLg" style={styles.title}>Link this phone to your store</Text>
 
-        {notice ? <Text style={[styles.banner, styles.warn]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+        {notice ? <Banner tone="warning">{notice}</Banner> : null}
 
         <View style={styles.steps}>
-          <Text style={styles.step}>1. In Shopify admin, open Whatzify, then Mobile app.</Text>
-          <Text style={styles.step}>2. Choose Show a pairing code.</Text>
-          <Text style={styles.step}>3. Type the code here. It works once, for 5 minutes.</Text>
+          {STEPS.map((step, index) => (
+            <View key={step} style={styles.step}>
+              <View style={styles.number}><Text variant="bodySm" weight="semibold">{index + 1}</Text></View>
+              <Text variant="bodyMd" tone="subdued" style={styles.stepText}>{step}</Text>
+            </View>
+          ))}
         </View>
 
-        <Text style={styles.label}>Pairing code</Text>
-        <TextInput
-          style={[styles.input, styles.codeInput]}
-          value={code}
-          onChangeText={(text) => setCode(formatCode(text))}
-          placeholder="ABCD-EFGH"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          returnKeyType="go"
-          onSubmitEditing={submit}
-          accessibilityLabel="Pairing code"
-        />
+        <View style={styles.field}>
+          <Text variant="bodyMd" weight="medium">Pairing code</Text>
+          <TextInput
+            style={styles.code}
+            value={code}
+            onChangeText={(text) => setCode(formatCode(text))}
+            placeholder="ABCD-EFGH"
+            placeholderTextColor={color.textSecondary}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoComplete="off"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            accessibilityLabel="Pairing code"
+          />
+        </View>
 
-        <Text style={styles.label}>Name for this phone</Text>
-        <TextInput style={styles.input} value={phoneName} onChangeText={setPhoneName} maxLength={40} autoCorrect={false} accessibilityLabel="Name for this phone" />
+        <TextField label="Name for this phone" value={phoneName} onChangeText={setPhoneName} maxLength={40} autoCorrect={false} />
 
-        {error ? <Text style={[styles.banner, styles.bad]} accessibilityRole="alert">{error}</Text> : null}
+        {error ? <Banner tone="critical">{error}</Banner> : null}
 
-        <Pressable
-          onPress={submit}
-          disabled={!ready}
-          accessibilityRole="button"
-          accessibilityLabel="Link this phone"
-          accessibilityState={{ disabled: !ready, busy }}
-          style={({ pressed }) => [styles.button, !ready && styles.buttonOff, pressed && styles.pressed]}
-        >
-          {busy ? <ActivityIndicator color={colors.accentInk} /> : <Text style={styles.buttonText}>Link this phone</Text>}
-        </Pressable>
+        <Button variant="primary" fullWidth loading={busy} disabled={!ready} onPress={submit} accessibilityLabel="Link this phone">Link this phone</Button>
       </ScrollView>
     </KeyboardLift>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.paper },
-  content: { padding: space.l, gap: space.s, flexGrow: 1, justifyContent: "center" },
-  brand: { color: colors.accent, fontSize: 14, fontWeight: "700", letterSpacing: 2, textTransform: "uppercase" },
-  title: { color: colors.ink, fontSize: 28, fontWeight: "700", marginBottom: space.s },
-  steps: { gap: 4, marginBottom: space.m },
-  step: { color: colors.muted, fontSize: 15, lineHeight: 22 },
-  label: { color: colors.ink, fontSize: 13, fontWeight: "600", marginTop: space.s },
-  input: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.m, paddingVertical: 14, fontSize: 16, color: colors.ink },
-  codeInput: { fontFamily: mono, fontSize: 28, letterSpacing: 4, textAlign: "center" },
-  banner: { borderRadius: 12, padding: space.m, fontSize: 14, lineHeight: 20, marginTop: space.s },
-  bad: { backgroundColor: colors.dangerSoft, color: colors.danger },
-  warn: { backgroundColor: colors.warnSoft, color: colors.ink },
-  button: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginTop: space.m },
-  buttonOff: { opacity: 0.45 },
-  pressed: { opacity: 0.8 },
-  buttonText: { color: colors.accentInk, fontSize: 16, fontWeight: "700" },
+  fill: { flex: 1, backgroundColor: color.bg },
+  content: { padding: space.s500, gap: space.s400, flexGrow: 1, justifyContent: "center" },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: space.s200 },
+  mark: { width: 36, height: 36, borderRadius: radius.r200, backgroundColor: color.bgFillBrand, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 26, lineHeight: 32 },
+  steps: { gap: space.s200 },
+  step: { flexDirection: "row", alignItems: "flex-start", gap: space.s300 },
+  number: { width: 24, height: 24, borderRadius: 12, backgroundColor: color.bgFillSecondary, alignItems: "center", justifyContent: "center" },
+  stepText: { flex: 1 },
+  field: { gap: space.s100 },
+  code: {
+    minHeight: TOUCH + 16, borderRadius: radius.r300, borderWidth: 1, borderColor: color.inputBorder, backgroundColor: color.inputBgSurface, color: color.text,
+    fontFamily: mono, fontSize: 28, letterSpacing: 4, textAlign: "center", paddingHorizontal: space.s300,
+  },
 });

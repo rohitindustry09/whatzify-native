@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import type { Api, WhatsappCommand, WhatsappData } from "../api";
 import { pairMessage } from "../messages";
 import { connectionHeadline, shortWhen, statusLabel } from "../pageFormat";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
-import { Header, LoadState, Notice, Pill, common, type Load } from "./parts";
+import { Banner, Button, Card, CardTitle, Icon, Text, color, space } from "../ui";
+import { Header, LoadState, Notice, Pill, type Load } from "./parts";
 
 const POLL_MS = 5000; // the Shopify page checks about as often
+const MAX_DISCONNECTS_SHOWN = 5;
 type Props = { api: Api; session: Session; onSignedOut: (notice: string) => void };
 
 /** The WhatsApp link: its state, and the few safe things to do about it. Scanning a QR code and logging out stay in Shopify admin. */
@@ -59,94 +60,83 @@ export function WhatsappScreen({ api, session, onSignedOut }: Props) {
     ]);
 
   const headline = data ? connectionHeadline(data.status, data.linked, data.phone) : null;
+  const canReconnect = data !== null && data.status !== "CONNECTED" && (data.linked || data.status === "IDLE");
+  const canRestart = data !== null && (data.status === "CONNECTED" || data.status === "RECONNECTING");
   return (
-    <View style={common.fill}>
+    <View style={styles.fill}>
       <Header title="WhatsApp" subtitle={session.shop} right={data ? <Pill tone={headline?.tone ?? "plain"}>{statusLabel(data.status)}</Pill> : undefined} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {data === null ? <LoadState load={load} onRetry={() => void fetchState(false)} /> : (
-        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchState(true); }} tintColor={colors.accent} />}>
+        <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchState(true); }} tintColor={color.icon} />}>
           {headline ? (
-            <View style={common.card} accessible accessibilityLabel={`${headline.title}. ${headline.text}`}>
-              <Text style={styles.title}>{headline.title}</Text>
-              <Text style={styles.text}>{headline.text}</Text>
-              {data.phone ? <Text style={styles.phone}>+{data.phone}</Text> : null}
-              {data.error ? <Text style={styles.error}>{data.error}</Text> : null}
-              {data.workerDown ? <Text style={styles.error}>The WhatsApp worker is not running. Press Reconnect to start it.</Text> : null}
+            <Card>
+              <View accessible accessibilityLabel={`${headline.title}. ${headline.text}`} style={styles.hero}>
+                <View style={styles.heroTitle}>
+                  <Icon name="phone" size={20} tint={color.icon} />
+                  <CardTitle>{headline.title}</CardTitle>
+                </View>
+                <Text variant="bodyMd" tone="subdued">{headline.text}</Text>
+                {data.phone ? <Text variant="bodyMd" weight="semibold">+{data.phone}</Text> : null}
+              </View>
+              {data.error ? <Banner tone="critical">{data.error}</Banner> : null}
+              {data.workerDown ? <Banner tone="warning">The WhatsApp worker is not running. Press Reconnect to start it.</Banner> : null}
+            </Card>
+          ) : null}
+
+          {canReconnect || canRestart ? (
+            <View style={styles.buttons}>
+              {canReconnect ? <View style={styles.flex}><Button variant="primary" fullWidth disabled={busy} onPress={() => void run(data.linked ? "restart" : "start", "Reconnecting. This can take a few seconds.")}>Reconnect</Button></View> : null}
+              {canRestart ? <View style={styles.flex}><Button fullWidth disabled={busy} onPress={() => void run("restart", "Restarting. This can take a few seconds.")}>Restart</Button></View> : null}
+              {data.status === "CONNECTED" ? <View style={styles.flex}><Button tone="critical" fullWidth disabled={busy} onPress={confirmStop}>Stop</Button></View> : null}
             </View>
           ) : null}
 
-          <View style={styles.buttons}>
-            {data.status !== "CONNECTED" && (data.linked || data.status === "IDLE") ? (
-              <Pressable disabled={busy} onPress={() => void run(data.linked ? "restart" : "start", "Reconnecting. This can take a few seconds.")} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, common.buttonPrimary, styles.flex, busy && common.disabled, pressed && common.pressed]}>
-                <Text style={[common.buttonText, common.buttonTextPrimary]}>Reconnect</Text>
-              </Pressable>
-            ) : null}
-            {data.status === "CONNECTED" || data.status === "RECONNECTING" ? (
-              <Pressable disabled={busy} onPress={() => void run("restart", "Restarting. This can take a few seconds.")} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, styles.flex, busy && common.disabled, pressed && common.pressed]}>
-                <Text style={common.buttonText}>Restart</Text>
-              </Pressable>
-            ) : null}
-            {data.status === "CONNECTED" ? (
-              <Pressable disabled={busy} onPress={confirmStop} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, styles.flex, busy && common.disabled, pressed && common.pressed]}>
-                <Text style={[common.buttonText, styles.danger]}>Stop</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={common.card}>
-            <Row label="Connected since" value={shortWhen(data.lastConnectedAt)} />
-            <Row label="Last message in" value={shortWhen(data.lastInboundAt)} />
-            <Row label="Last message out" value={shortWhen(data.lastOutboundAt)} />
-            <Row label="Waiting to send" value={String(data.queued)} />
-            <Row label="Failed to send" value={String(data.failed)} />
-          </View>
+          <Card padded={false}>
+            <Fact label="Connected since" value={shortWhen(data.lastConnectedAt)} />
+            <Fact label="Last message in" value={shortWhen(data.lastInboundAt)} />
+            <Fact label="Last message out" value={shortWhen(data.lastOutboundAt)} />
+            <Fact label="Waiting to send" value={String(data.queued)} />
+            <Fact label="Failed to send" value={String(data.failed)} last />
+          </Card>
 
           {data.failed > 0 ? (
-            <View style={common.card}>
-              <Text style={styles.sub}>{data.failed} message{data.failed > 1 ? "s" : ""} could not be sent</Text>
-              {data.lastFailure ? <Text style={styles.text}>Latest reason: {data.lastFailure.error}</Text> : null}
-              <Pressable disabled={busy} onPress={() => void run("retryFailed", "Trying those messages again.")} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={({ pressed }) => [common.button, busy && common.disabled, pressed && common.pressed]}>
-                <Text style={common.buttonText}>Retry failed messages</Text>
-              </Pressable>
-            </View>
+            <Banner tone="critical" title={`${data.failed} message${data.failed > 1 ? "s" : ""} could not be sent`} action={busy ? undefined : { label: "Retry failed messages", onPress: () => void run("retryFailed", "Trying those messages again.") }}>
+              {data.lastFailure ? `Latest reason: ${data.lastFailure.error}` : undefined}
+            </Banner>
           ) : null}
 
           {data.disconnects.length > 0 ? (
-            <View style={common.card}>
-              <Text style={styles.sub}>Recent disconnects</Text>
-              {data.disconnects.slice(0, 5).map((d, i) => (
-                <Text key={`${d.at}-${i}`} style={styles.text}>{shortWhen(d.at)}: {d.reason}</Text>
+            <Card>
+              <CardTitle>Recent disconnects</CardTitle>
+              {data.disconnects.slice(0, MAX_DISCONNECTS_SHOWN).map((d, i) => (
+                <Text key={`${d.at}-${i}`} variant="bodySm" tone="subdued">{shortWhen(d.at)}: {d.reason}</Text>
               ))}
-            </View>
+            </Card>
           ) : null}
-          <Text style={styles.note}>To link a new number or log this one out, open Shopify admin on a computer: Whatzify, then WhatsApp connection.</Text>
+          <Text variant="bodySm" tone="subdued" style={styles.note}>To link a new number or log this one out, open Shopify admin on a computer: Whatzify, then WhatsApp connection.</Text>
         </ScrollView>
       )}
     </View>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+    <View style={[styles.fact, !last && styles.factRule]} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text variant="bodyMd" tone="subdued">{label}</Text>
+      <Text variant="bodyMd" weight="semibold">{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: space.m, gap: space.m },
-  title: { color: colors.ink, fontSize: 20, fontWeight: "700" },
-  text: { color: colors.ink, fontSize: 14, lineHeight: 20 },
-  phone: { color: colors.accent, fontSize: 15, fontWeight: "700" },
-  error: { color: colors.danger, fontSize: 13, fontWeight: "600" },
-  buttons: { flexDirection: "row", gap: space.s },
+  fill: { flex: 1, backgroundColor: color.bg },
+  body: { padding: space.s400, gap: space.s300 },
+  hero: { gap: space.s100 },
+  heroTitle: { flexDirection: "row", alignItems: "center", gap: space.s200 },
+  buttons: { flexDirection: "row", gap: space.s200 },
   flex: { flex: 1 },
-  danger: { color: colors.danger },
-  sub: { color: colors.ink, fontSize: 15, fontWeight: "700" },
-  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
-  rowLabel: { color: colors.muted, fontSize: 14 },
-  rowValue: { color: colors.ink, fontSize: 14, fontWeight: "600" },
-  note: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  fact: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: space.s400, paddingVertical: space.s300 },
+  factRule: { borderBottomColor: color.border, borderBottomWidth: 1 },
+  note: { paddingHorizontal: space.s100 },
 });

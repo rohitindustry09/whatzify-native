@@ -12,6 +12,7 @@ import { createLockSettings } from "./src/lock";
 import { PairScreen } from "./src/screens/PairScreen";
 import { createSessionStore, type Session } from "./src/session";
 import { colors } from "./src/theme";
+import { useAppFonts } from "./src/ui/fonts";
 
 type Phase = { name: "loading" } | { name: "pair"; notice?: string } | { name: "linked"; session: Session };
 
@@ -20,6 +21,8 @@ export default function App() {
   const store = useMemo(() => createSessionStore(SecureStore), []);
   const lockSettings = useMemo(() => createLockSettings(SecureStore), []);
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
+  const { ready: fontsReady } = useAppFonts();
+  const booting = phase.name === "loading" || !fontsReady; // nothing is drawn until the font is ready, so no screen flashes in the system font
 
   useEffect(() => {
     let current = true;
@@ -47,9 +50,9 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.fill}>
         <StatusBar style="dark" />
-        {phase.name === "loading" ? <ActivityIndicator style={styles.fill} color={colors.accent} /> : null}
-        {phase.name === "pair" ? <PairScreen api={api} notice={phase.notice} onPaired={onPaired} /> : null}
-        {phase.name === "linked" ? (
+        {booting ? <ActivityIndicator style={styles.fill} color={colors.accent} /> : null}
+        {!booting && phase.name === "pair" ? <PairScreen api={api} notice={phase.notice} onPaired={onPaired} /> : null}
+        {!booting && phase.name === "linked" ? (
           <LockGate settings={lockSettings} auth={LocalAuthentication} onForget={() => { void onUnlink(phase.session); }}>
             <LinkedApp session={phase.session} api={api} onSignedOut={onSignedOut} onUnlink={() => onUnlink(phase.session)} />
           </LockGate>

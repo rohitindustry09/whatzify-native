@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
+import { Banner, Button, Card, CardTitle, SwitchRow, Text, color, space } from "../ui";
 import type { Api } from "../api";
 import { useLock } from "../LockGate";
 import { enablePush, pushNotice } from "../push";
 import { currentPushSetup } from "../pushSetup";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
+import { Header } from "./parts";
 
 type Props = {
   session: Session;
@@ -107,84 +108,69 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
       { text: "Unlink", style: "destructive", onPress: () => void startUnlink() },
     ]);
 
-  const status = {
-    checking: { text: "Checking the connection", tone: colors.muted, back: colors.paper },
-    ok: { text: "Connected", tone: colors.accent, back: colors.okSoft },
-    offline: { text: "Cannot reach the server. This phone is still linked.", tone: colors.ink, back: colors.warnSoft },
-    problem: { text: "The server had a problem. This phone is still linked.", tone: colors.ink, back: colors.warnSoft },
-  }[check.state];
+  const banner =
+    check.state === "ok" ? { tone: "success" as const, text: "Connected" }
+    : check.state === "offline" ? { tone: "warning" as const, text: "Cannot reach the server. This phone is still linked." }
+    : check.state === "problem" ? { tone: "warning" as const, text: "The server had a problem. This phone is still linked." }
+    : null;
 
   return (
     <View style={styles.fill}>
-      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-        <Text style={styles.backText}>‹ More</Text>
-      </Pressable>
-      <Text style={styles.brand}>Whatzify</Text>
-      <Text style={styles.title}>This phone is linked</Text>
+      <Header title="This phone" subtitle="Connection, app lock and notifications" onBack={onBack} />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Card>
+          <CardTitle>Linked to</CardTitle>
+          <View style={styles.facts}>
+            <View>
+              <Text variant="bodySm" tone="subdued">Store</Text>
+              <Text variant="bodyMd" weight="medium">{session.shop}</Text>
+            </View>
+            <View>
+              <Text variant="bodySm" tone="subdued">This phone</Text>
+              <Text variant="bodyMd" weight="medium">{check.state === "ok" ? check.deviceName : session.deviceName}</Text>
+            </View>
+          </View>
+          <View accessibilityLiveRegion="polite" style={styles.state}>
+            {check.state === "checking" ? <View style={styles.checking}><ActivityIndicator color={color.icon} /><Text variant="bodySm" tone="subdued">Checking the connection</Text></View> : null}
+            {banner ? <Banner tone={banner.tone}>{banner.text}</Banner> : null}
+            {check.state === "offline" || check.state === "problem" ? <Button onPress={() => void run()}>Try again</Button> : null}
+          </View>
+        </Card>
 
-      <View style={styles.card}>
-        <Text style={styles.label}>Store</Text>
-        <Text style={styles.value}>{session.shop}</Text>
-        <Text style={styles.label}>This phone</Text>
-        <Text style={styles.value}>{check.state === "ok" ? check.deviceName : session.deviceName}</Text>
-        <View style={[styles.status, { backgroundColor: status.back }]} accessibilityLiveRegion="polite">
-          {check.state === "checking" ? <ActivityIndicator color={colors.muted} /> : null}
-          <Text style={[styles.statusText, { color: status.tone }]}>{status.text}</Text>
-        </View>
-        {check.state === "offline" || check.state === "problem" ? (
-          <Pressable onPress={() => void run()} accessibilityRole="button" style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
-            <Text style={styles.secondaryText}>Try again</Text>
-          </Pressable>
-        ) : null}
-      </View>
+        <Card padded={false}>
+          <SwitchRow
+            title="App lock"
+            hint={lock.enabled ? "On. Whatzify asks for your fingerprint, face or PIN when you open it." : "Off. Turn on to ask for your fingerprint, face or PIN when you open Whatzify."}
+            value={lock.enabled}
+            busy={lockBusy}
+            onToggle={() => void toggleLock()}
+          />
+          <View style={styles.rule} />
+          <SwitchRow
+            title="Notifications"
+            hint={pushOn ? "On. You are told when a customer needs a person. The alert never shows the customer's name or message." : "Off. Turn on to be told when a customer needs a person."}
+            value={pushOn === true}
+            disabled={pushOn === null}
+            busy={pushBusy}
+            onToggle={() => void togglePush()}
+            footnote={pushNote}
+          />
+        </Card>
 
-      <Pressable onPress={() => void toggleLock()} disabled={lockBusy} accessibilityRole="switch" accessibilityState={{ checked: lock.enabled, disabled: lockBusy }} style={({ pressed }) => [styles.card, styles.lockRow, pressed && styles.pressed]}>
-        <View style={styles.lockText}>
-          <Text style={styles.value}>App lock</Text>
-          <Text style={styles.lockHint}>{lock.enabled ? "On. Whatzify asks for your fingerprint, face or PIN when you open it." : "Off. Turn on to ask for your fingerprint, face or PIN when you open Whatzify."}</Text>
-        </View>
-        <Text style={[styles.lockState, lock.enabled && styles.lockOn]}>{lockBusy ? "…" : lock.enabled ? "On" : "Off"}</Text>
-      </Pressable>
+        <Text variant="bodySm" tone="subdued" style={styles.note}>Your chats, orders and WhatsApp status update here within a few seconds of changing in Shopify. All eight pages are here.</Text>
 
-      <Pressable onPress={() => void togglePush()} disabled={pushBusy || pushOn === null} accessibilityRole="switch" accessibilityState={{ checked: pushOn === true, disabled: pushBusy || pushOn === null }} style={({ pressed }) => [styles.card, styles.lockRow, pressed && styles.pressed]}>
-        <View style={styles.lockText}>
-          <Text style={styles.value}>Notifications</Text>
-          <Text style={styles.lockHint}>{pushOn ? "On. You are told when a customer needs a person. The alert never shows the customer's name or message." : "Off. Turn on to be told when a customer needs a person."}</Text>
-          {pushNote ? <Text style={styles.pushNote} accessibilityLiveRegion="polite">{pushNote}</Text> : null}
-        </View>
-        <Text style={[styles.lockState, pushOn && styles.lockOn]}>{pushBusy || pushOn === null ? "…" : pushOn ? "On" : "Off"}</Text>
-      </Pressable>
-
-      <Text style={styles.note}>Your chats, orders and WhatsApp status update here within a few seconds of changing in Shopify. All eight pages are here.</Text>
-
-      <Pressable onPress={unlink} disabled={leaving} accessibilityRole="button" accessibilityState={{ disabled: leaving }} style={({ pressed }) => [styles.danger, pressed && styles.pressed]}>
-        <Text style={styles.dangerText}>{leaving ? "Unlinking" : "Unlink this phone"}</Text>
-      </Pressable>
+        <Button variant="secondary" tone="critical" fullWidth onPress={unlink} disabled={leaving}>{leaving ? "Unlinking" : "Unlink this phone"}</Button>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.paper, padding: space.l, gap: space.s, justifyContent: "center" },
-  back: { alignSelf: "flex-start", paddingVertical: 10, paddingRight: space.m },
-  backText: { color: colors.accent, fontSize: 16, fontWeight: "700" },
-  brand: { color: colors.accent, fontSize: 14, fontWeight: "700", letterSpacing: 2, textTransform: "uppercase" },
-  title: { color: colors.ink, fontSize: 28, fontWeight: "700", marginBottom: space.s },
-  card: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: space.m, gap: 4 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: "600", textTransform: "uppercase", letterSpacing: 1, marginTop: space.s },
-  value: { color: colors.ink, fontSize: 17 },
-  status: { flexDirection: "row", alignItems: "center", gap: space.s, borderRadius: 10, padding: space.m, marginTop: space.m },
-  statusText: { fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  secondary: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: space.m, borderRadius: 10, borderColor: colors.line, borderWidth: 1, marginTop: space.s },
-  secondaryText: { color: colors.ink, fontWeight: "600" },
-  lockRow: { flexDirection: "row", alignItems: "center", gap: space.m, marginTop: space.s },
-  lockText: { flex: 1, gap: 2 },
-  lockHint: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  pushNote: { color: colors.danger, fontSize: 13, lineHeight: 18, marginTop: 4 },
-  lockState: { color: colors.muted, fontSize: 15, fontWeight: "700" },
-  lockOn: { color: colors.accent },
-  note: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: space.m },
-  danger: { borderColor: colors.danger, borderWidth: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: space.l },
-  dangerText: { color: colors.danger, fontSize: 15, fontWeight: "700" },
-  pressed: { opacity: 0.7 },
+  fill: { flex: 1, backgroundColor: color.bg },
+  body: { padding: space.s400, gap: space.s400 },
+  facts: { gap: space.s300, marginTop: space.s200 },
+  state: { gap: space.s300, marginTop: space.s300 },
+  checking: { flexDirection: "row", alignItems: "center", gap: space.s200 },
+  rule: { height: 1, backgroundColor: color.border },
+  note: { paddingHorizontal: space.s100 },
 });

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, StyleSheet, View } from "react-native";
+import { Button, Icon, Text, color, radius, space } from "./ui";
 import { enableLock, shouldLockOnReturn, tryUnlock, type LocalAuth, type TurnOnResult } from "./lock";
-import { colors, space } from "./theme";
 
 type Settings = { isEnabled: () => Promise<boolean>; setEnabled: (enabled: boolean) => Promise<void> };
 type LockControl = { enabled: boolean; turnOn: () => Promise<TurnOnResult>; turnOff: () => Promise<boolean> };
@@ -91,15 +91,11 @@ export function LockGate({ settings, auth, onForget, children }: Props) {
       <View style={styles.fill} accessibilityElementsHidden={covered} importantForAccessibility={covered ? "no-hide-descendants" : "auto"}>{children}</View>
       {covered ? (
         <View style={styles.cover} accessibilityViewIsModal>
-          <Text style={styles.brand}>Whatzify</Text>
-          <Text style={styles.title}>Locked</Text>
-          <Text style={styles.note} accessibilityLiveRegion="polite">{NOTE[note]}</Text>
-          <Pressable onPress={() => void unlock()} accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-            <Text style={styles.buttonText}>Unlock</Text>
-          </Pressable>
-          <Pressable onPress={forget} accessibilityRole="button" style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
-            <Text style={styles.linkText}>Cannot unlock? Unlink this phone</Text>
-          </Pressable>
+          <View style={styles.mark}><Icon name="lockFilled" size={28} tint={color.textBrandOnBgFill} /></View>
+          <Text variant="headingLg">Whatzify is locked</Text>
+          <Text variant="bodyMd" tone="subdued" style={styles.note} accessibilityLiveRegion="polite">{NOTE[note]}</Text>
+          <Button variant="primary" onPress={() => void unlock()}>Unlock</Button>
+          <Button variant="plain" onPress={forget} style={styles.center}>Cannot unlock? Unlink this phone</Button>
         </View>
       ) : null}
     </LockContext.Provider>
@@ -108,13 +104,8 @@ export function LockGate({ settings, auth, onForget, children }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.paper, alignItems: "center", justifyContent: "center", padding: space.l, gap: space.s },
-  brand: { color: colors.accent, fontSize: 14, fontWeight: "700", letterSpacing: 2, textTransform: "uppercase" },
-  title: { color: colors.ink, fontSize: 28, fontWeight: "700" },
-  note: { color: colors.muted, fontSize: 15, textAlign: "center", marginBottom: space.m },
-  button: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 14, paddingHorizontal: space.l },
-  buttonText: { color: colors.accentInk, fontSize: 16, fontWeight: "700" },
-  link: { paddingVertical: 12 },
-  linkText: { color: colors.muted, fontSize: 14, textDecorationLine: "underline" },
-  pressed: { opacity: 0.7 },
+  cover: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.bg, alignItems: "center", justifyContent: "center", padding: space.s500, gap: space.s300 },
+  mark: { width: 64, height: 64, borderRadius: radius.r400, backgroundColor: color.bgFillBrand, alignItems: "center", justifyContent: "center", marginBottom: space.s200 },
+  note: { textAlign: "center", marginBottom: space.s200 },
+  center: { alignSelf: "center" },
 });

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, View } from "react-native";
+import { Avatar, Banner, Button, Icon, IconButton, Text, color, radius, space } from "../ui";
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api, ChatContact, ChatMessage, PhoneAction } from "../api";
 import { actionNotice, canSend, menuFor, type MenuItem } from "../chatActions";
 import { modeLabel, stampOf } from "../chatFormat";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
-import { colors, space } from "../theme";
 import { usePulse } from "../usePulse";
 import { ActionSheet } from "./ActionSheet";
 import { Composer, type ComposerMode } from "./Composer";
@@ -118,43 +118,43 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
 
   const title = contact?.name ?? "Chat";
   const composerShown = load === "ready" && contact !== null && !contact.blocked;
+  const showInfo = contact !== null && (contact.reason !== "" || contact.optedOut || contact.notes !== "" || contact.tags.length > 0);
 
   return (
     <KeyboardLift style={styles.fill}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to chats" style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
+        <IconButton name="arrowLeft" label="Back to chats" onPress={onBack} />
+        {contact ? <Avatar name={title} size={36} /> : <View style={styles.avatarGap} />}
         <View style={styles.headerText}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
-          {contact ? <Text style={styles.sub}>{modeLabel(contact.aiMode)}{contact.status === "resolved" ? " · Resolved" : ""}{contact.pinned ? " · Pinned" : ""}{contact.archived ? " · Archived" : ""}</Text> : null}
+          <Text variant="bodyMd" weight="semibold" numberOfLines={1} accessibilityRole="header">{title}</Text>
+          {contact ? <Text variant="bodyXs" tone="subdued" numberOfLines={1}>{modeLabel(contact.aiMode)}{contact.status === "resolved" ? " · Resolved" : ""}{contact.pinned ? " · Pinned" : ""}{contact.archived ? " · Archived" : ""}</Text> : null}
         </View>
-        {contact ? (
-          <Pressable onPress={() => setSheet("menu")} accessibilityRole="button" accessibilityLabel="Chat actions" style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-            <Text style={styles.menuText}>⋯</Text>
-          </Pressable>
-        ) : null}
+        {contact ? <IconButton name="menuHorizontal" label="Chat actions" onPress={() => setSheet("menu")} /> : null}
       </View>
 
-      {contact && (contact.reason || contact.notes || contact.tags.length > 0 || contact.optedOut) ? (
+      {contact && showInfo ? (
         <View style={styles.info}>
-          {contact.reason ? <Text style={styles.infoLine}>Needs you: {contact.reason}</Text> : null}
-          {contact.tags.length > 0 ? <Text style={styles.infoLine}>Tags: {contact.tags.join(", ")}</Text> : null}
-          {contact.notes ? <Text style={styles.infoLine}>Note: {contact.notes}</Text> : null}
-          {contact.optedOut ? <Text style={styles.infoLine}>This customer opted out of messages.</Text> : null}
+          {contact.reason ? <Banner tone="warning" title="Needs you">{contact.reason}</Banner> : null}
+          {contact.optedOut ? <Banner tone="info">This customer opted out of messages.</Banner> : null}
+          {contact.tags.length > 0 || contact.notes ? (
+            <View style={styles.infoLines}>
+              {contact.tags.length > 0 ? <Text variant="bodySm" tone="subdued">Tags: {contact.tags.join(", ")}</Text> : null}
+              {contact.notes ? <Text variant="bodySm" tone="subdued">Note: {contact.notes}</Text> : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
-      {load === "loading" ? <ActivityIndicator style={styles.center} color={colors.accent} /> : null}
-      {load === "missing" ? <Text style={[styles.stateText, styles.center]}>This chat no longer exists.</Text> : null}
+      {load === "loading" ? <ActivityIndicator style={styles.center} color={color.icon} /> : null}
+      {load === "missing" ? <Text tone="subdued" style={[styles.stateText, styles.center]}>This chat no longer exists.</Text> : null}
       {load === "offline" || load === "problem" ? (
         <View style={styles.center}>
-          <Text style={styles.stateText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
-          <Pressable onPress={() => void fetchChat(false)} accessibilityRole="button" style={({ pressed }) => [styles.retry, pressed && styles.pressed]}><Text style={styles.retryText}>Try again</Text></Pressable>
+          <Text tone="subdued" style={styles.stateText}>{load === "offline" ? "Cannot reach the server. Check your internet connection." : "The server had a problem."}</Text>
+          <Button onPress={() => void fetchChat(false)}>Try again</Button>
         </View>
       ) : null}
 
-      {load === "ready" && messages.length === 0 ? <Text style={[styles.stateText, styles.empty]}>No messages yet.</Text> : null}
+      {load === "ready" && messages.length === 0 ? <Text tone="subdued" style={[styles.stateText, styles.empty]}>No messages yet.</Text> : null}
       {load === "ready" && messages.length > 0 ? (
         <FlatList
           ref={list}
@@ -168,9 +168,9 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
       ) : null}
 
       {/* Where there is no reply box (a blocked customer, or the chat did not load) an action's error is shown here. */}
-      {notice && !composerShown && sheet === "none" ? <Text style={styles.banner} accessibilityLiveRegion="polite">{notice}</Text> : null}
+      {notice && !composerShown && sheet === "none" ? <View style={styles.banner}><Banner tone="critical">{notice}</Banner></View> : null}
       {load === "ready" && contact?.blocked ? (
-        <View style={styles.footer}><Text style={styles.footerText}>This customer is blocked. Unblock them from the ⋯ menu to reply.</Text></View>
+        <View style={styles.footer}><Text variant="bodySm" tone="subdued" style={styles.stateText}>This customer is blocked. Unblock them from the ⋯ menu to reply.</Text></View>
       ) : null}
       {composerShown && contact ? (
         <Composer
@@ -205,18 +205,22 @@ function Bubble({ message, canResend, onResend }: { message: ChatMessage; canRes
   const note = message.role === "note";
   const failed = message.status === "failed";
   const titles = message.cards.map((c) => (typeof c === "object" && c !== null && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "Product"));
+  const back = failed ? color.bubbleFailed : note ? color.bubbleNote : mine ? color.bubbleMine : color.bgSurface;
   return (
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, note && styles.bubbleNote, failed && styles.bubbleFailed]}>
-        {mine ? <Text style={styles.source}>{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
-        <Text style={styles.body} selectable>{message.body}</Text>
-        {titles.map((t, i) => <Text key={`${i}-${t}`} style={styles.card}>📦 {t}</Text>)}
-        <Text style={styles.meta}>{stampOf(message.createdAt)}{mine && !failed && !note ? `  ${message.status === "read" ? "✓✓ read" : message.status === "delivered" ? "✓✓" : message.status === "queued" ? "…" : "✓"}` : ""}</Text>
-        {failed ? <Text style={styles.failed}>Not sent{message.error ? `: ${message.error}` : ""}</Text> : null}
+      <View style={[styles.bubble, { backgroundColor: back }, mine ? styles.cornerMine : styles.cornerTheirs, !mine && styles.bubbleTheirs]}>
+        {mine ? <Text variant="bodyXs" weight="semibold" tone="subdued">{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
+        <Text variant="bodyMd" selectable>{message.body}</Text>
+        {titles.map((t, i) => (
+          <View key={`${i}-${t}`} style={styles.productCard}>
+            <Icon name="package" size={16} tint={color.icon} />
+            <Text variant="bodySm" weight="semibold" numberOfLines={2} style={styles.productText}>{t}</Text>
+          </View>
+        ))}
+        <Text variant="bodyXs" tone="subdued" style={styles.meta}>{stampOf(message.createdAt)}{mine && !failed && !note ? `  ${message.status === "read" ? "✓✓ read" : message.status === "delivered" ? "✓✓" : message.status === "queued" ? "…" : "✓"}` : ""}</Text>
+        {failed ? <Text variant="bodySm" tone="critical">Not sent{message.error ? `: ${message.error}` : ""}</Text> : null}
         {failed && mine && !note ? (
-          <Pressable onPress={onResend} disabled={!canResend} accessibilityRole="button" accessibilityLabel="Send this message again" style={({ pressed }) => [styles.resend, !canResend && styles.resendOff, pressed && styles.pressed]}>
-            <Text style={styles.resendText}>Send again</Text>
-          </Pressable>
+          <Button variant="plain" tone="critical" onPress={onResend} disabled={!canResend} accessibilityLabel="Send this message again">Send again</Button>
         ) : null}
       </View>
     </View>
@@ -224,40 +228,26 @@ function Bubble({ message, canResend, onResend }: { message: ChatMessage; canRes
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: colors.paper },
-  header: { flexDirection: "row", alignItems: "center", gap: space.s, padding: space.s, backgroundColor: colors.card, borderBottomColor: colors.line, borderBottomWidth: 1 },
-  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  backText: { color: colors.accent, fontSize: 34, lineHeight: 36 },
-  menuText: { color: colors.accent, fontSize: 28, lineHeight: 30, fontWeight: "700" },
+  fill: { flex: 1, backgroundColor: color.bg },
+  header: { flexDirection: "row", alignItems: "center", gap: space.s200, paddingHorizontal: space.s200, backgroundColor: color.bgSurface, borderBottomColor: color.border, borderBottomWidth: 1 },
   headerText: { flex: 1 },
-  title: { color: colors.ink, fontSize: 18, fontWeight: "700" },
-  sub: { color: colors.muted, fontSize: 12 },
-  info: { backgroundColor: colors.warnSoft, padding: space.m, gap: 2 },
-  infoLine: { color: colors.ink, fontSize: 13 },
-  banner: { backgroundColor: colors.dangerSoft, color: colors.danger, fontSize: 13, padding: space.s, textAlign: "center" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.l, gap: space.m },
-  stateText: { color: colors.muted, fontSize: 15, textAlign: "center" },
-  empty: { marginTop: space.xl },
-  retry: { borderColor: colors.line, borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: space.l },
-  retryText: { color: colors.ink, fontWeight: "600" },
-  thread: { padding: space.m, gap: space.s },
+  avatarGap: { width: 36, height: 36 },
+  info: { padding: space.s300, gap: space.s200 },
+  infoLines: { gap: space.s025 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s400 },
+  stateText: { textAlign: "center" },
+  empty: { marginTop: space.s800 },
+  thread: { padding: space.s300, gap: space.s200 },
   bubbleWrap: { flexDirection: "row" },
   left: { justifyContent: "flex-start" },
   right: { justifyContent: "flex-end" },
-  bubble: { maxWidth: "82%", borderRadius: 14, padding: 10, gap: 3 },
-  bubbleTheirs: { backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1 },
-  bubbleMine: { backgroundColor: colors.okSoft },
-  bubbleNote: { backgroundColor: colors.warnSoft },
-  bubbleFailed: { backgroundColor: colors.dangerSoft },
-  source: { color: colors.accent, fontSize: 11, fontWeight: "700" },
-  body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-  card: { color: colors.ink, fontSize: 13, fontWeight: "600" },
-  meta: { color: colors.muted, fontSize: 11, alignSelf: "flex-end" },
-  failed: { color: colors.danger, fontSize: 12 },
-  resend: { alignSelf: "flex-start", marginTop: 4, borderColor: colors.danger, borderWidth: 1, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  resendOff: { opacity: 0.4 },
-  resendText: { color: colors.danger, fontWeight: "700", fontSize: 13 },
-  footer: { padding: space.s, backgroundColor: colors.card, borderTopColor: colors.line, borderTopWidth: 1 },
-  footerText: { color: colors.muted, fontSize: 12, textAlign: "center" },
-  pressed: { opacity: 0.7 },
+  bubble: { maxWidth: "82%", borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200, gap: space.s050 },
+  bubbleTheirs: { borderColor: color.borderSecondary, borderWidth: 1 },
+  cornerMine: { borderBottomRightRadius: radius.r100 },
+  cornerTheirs: { borderBottomLeftRadius: radius.r100 },
+  productCard: { flexDirection: "row", alignItems: "center", gap: space.s150, marginTop: space.s050, padding: space.s200, borderRadius: radius.r200, backgroundColor: color.bgSurface, borderColor: color.borderSecondary, borderWidth: 1 },
+  productText: { flexShrink: 1 },
+  meta: { alignSelf: "flex-end" },
+  banner: { margin: space.s300 },
+  footer: { padding: space.s300, backgroundColor: color.bgSurface, borderTopColor: color.border, borderTopWidth: 1 },
 });
