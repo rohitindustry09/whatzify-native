@@ -69,7 +69,7 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
 
   return (
     <View style={styles.fill}>
-      <Header title="Chats" subtitle={session.shop} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} />} />
+      <Header title="Chats" subtitle={session.shop} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} large />} />
       <View style={styles.search}>
         <SearchField value={typed} onChangeText={setTyped} placeholder="Search name, number or message" autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search chats" />
       </View>

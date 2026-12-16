@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { Pressable, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, TextInput, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { FONT_FAMILY } from "./fontWeight";
 import { Icon } from "./Icon";
 import { color, radius, space, TOUCH, type as typeScale } from "./tokens";
@@ -18,7 +18,8 @@ export function SearchField({ value, onChangeText, style, onFocus, onBlur, ...in
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   const body = typeScale.bodyMd;
   return (
-    <View style={[styles.box, focused ? styles.boxFocused : styles.boxIdle, style]}>
+    // The whole rounded box opens the keyboard, not only the text line inside it: the magnifier and the edges used to do nothing.
+    <Pressable onPress={() => box.current?.focus()} accessible={false} style={[styles.box, focused ? styles.boxFocused : styles.boxIdle, style]}>
       <Icon name="search" size={20} tint={focused ? color.icon : color.iconSecondary} />
       <TextInput
         {...input}
@@ -42,7 +43,7 @@ export function SearchField({ value, onChangeText, style, onFocus, onBlur, ...in
           <Icon name="x" size={14} tint={color.textBrandOnBgFill} />
         </Pressable>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -52,7 +53,8 @@ const styles = StyleSheet.create({
   },
   boxIdle: { borderWidth: 1, borderColor: color.border, shadowColor: "#1A1A1A", shadowOpacity: 0.05, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   boxFocused: { borderWidth: 2, borderColor: color.borderFocus, paddingLeft: space.s400 - 1, paddingRight: space.s200 - 1 },
-  input: { flex: 1, color: color.text, paddingVertical: 0, paddingHorizontal: 0 },
+  // alignSelf stretch makes the text field as tall as the box, so a tap anywhere along its height lands on it.
+  input: { flex: 1, alignSelf: "stretch", textAlignVertical: "center", color: color.text, paddingVertical: 0, paddingHorizontal: 0 },
   clear: { width: CLEAR_SIZE, height: CLEAR_SIZE, borderRadius: CLEAR_SIZE / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.iconSecondary },
   clearPressed: { backgroundColor: color.icon },
 });
