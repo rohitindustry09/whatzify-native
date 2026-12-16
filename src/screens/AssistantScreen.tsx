@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { Api, AssistantData } from "../api";
 import { pairMessage } from "../messages";
 import { saveNotice, shortWhen } from "../pageFormat";
@@ -48,7 +49,7 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
       <Header title="AI assistant" subtitle={data ? `Version ${data.version}` : session.shop} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {data === null ? <LoadState load={load} onRetry={() => void fetchData()} /> : (
-        <KeyboardAvoidingView style={common.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardLift style={common.fill}>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <BrandCard key={`b${data.storeName}`} data={data} busy={busy} onSave={(storeName) => void submit({ intent: "brand", storeName })} />
             <PersonaCard key={`p${data.version}`} data={data} busy={busy} onSave={(fields) => void submit({ intent: "save", ...fields })} />
@@ -66,7 +67,7 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
               ))}
             </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardLift>
       )}
     </View>
   );

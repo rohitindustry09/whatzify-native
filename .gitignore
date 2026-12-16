@@ -43,5 +43,4 @@ yarn-error.*
 # secrets and per-developer files that must never be committed
 .env
 *.keystore
-google-services.json
-GoogleService-Info.plist
+*-firebase-adminsdk-*.json

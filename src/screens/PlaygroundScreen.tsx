@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { Api, PlaygroundData } from "../api";
 import { pairMessage } from "../messages";
 import { playgroundNotice } from "../pageFormat";
@@ -96,7 +97,7 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
         <Pressable onPress={reset} accessibilityRole="button" accessibilityLabel="Start this practice chat again" style={({ pressed }) => [styles.reset, pressed && common.pressed]}><Text style={styles.resetText}>Start again</Text></Pressable>
       } />
       {data === null ? <LoadState load={load} onRetry={() => { setLoad("loading"); void fetchChat(profile); }} /> : (
-        <KeyboardAvoidingView style={common.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardLift style={common.fill}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
             {data.profiles.map((p) => (
               <Pressable key={p.id} onPress={() => switchProfile(p.id)} accessibilityRole="button" accessibilityState={{ selected: p.id === profile }} style={[styles.chip, p.id === profile && styles.chipOn]}>
@@ -129,7 +130,7 @@ export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {
               </View>
             </>
           )}
-        </KeyboardAvoidingView>
+        </KeyboardLift>
       )}
     </View>
   );

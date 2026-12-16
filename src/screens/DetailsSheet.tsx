@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { ChatContact } from "../api";
 import { colors, space } from "../theme";
 
@@ -30,7 +31,7 @@ export function DetailsSheet({ visible, contact, busy, notice, onClose, onTag, o
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+      <KeyboardLift style={styles.backdrop}>
         <View style={styles.sheet} accessibilityViewIsModal>
           <Text style={styles.heading} accessibilityRole="header">Tags and notes</Text>
           {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}
@@ -67,7 +68,7 @@ export function DetailsSheet({ visible, contact, busy, notice, onClose, onTag, o
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </Modal>
   );
 }

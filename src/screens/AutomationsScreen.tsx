@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { Api, AutomationLog, AutomationRule, AutomationsData } from "../api";
 import { pairMessage } from "../messages";
 import { saveNotice, shortWhen } from "../pageFormat";
@@ -57,7 +58,7 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
       </View>
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {data === null ? <LoadState load={load} onRetry={() => { setLoad("loading"); void fetchData(); }} /> : (
-        <KeyboardAvoidingView style={common.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardLift style={common.fill}>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {tab === "orders" ? data.rules.map((r) => <RuleCard key={`${r.kind}${r.enabled}${r.template}`} rule={r} busy={busy} onSave={(fields) => void submit({ intent: "save", kind: r.kind, ...fields })} />) : null}
             {tab === "chat" ? (
@@ -69,7 +70,7 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
             {tab === "audience" ? <AudienceCard key={`${data.audience.mode}${data.audience.numbersText}${data.audience.applyToChat}`} audience={data.audience} busy={busy} onSave={(fields) => void submit({ intent: "audience", ...fields })} /> : null}
             {tab === "activity" ? <Activity logs={data.logs} busy={busy} onRetry={(id) => void submit({ intent: "retry", logId: id })} /> : null}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardLift>
       )}
     </View>
   );

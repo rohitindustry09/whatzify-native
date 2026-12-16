@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { Api, ChatContact, ChatMessage, PhoneAction } from "../api";
 import { actionNotice, canSend, menuFor, type MenuItem } from "../chatActions";
 import { modeLabel, stampOf } from "../chatFormat";
@@ -16,10 +17,7 @@ type Load = "loading" | "ready" | "offline" | "problem" | "missing";
 type Sheet = "none" | "menu" | "details";
 
 const SOURCE_LABEL: Record<string, string> = { ai: "AI", agent: "You", automation: "Automation", campaign: "Campaign" };
-const NEAR_BOTTOM_PX = 120;
-const MAX_THREAD = 300; // the server sends at most this many messages
 const ALERT_AFTER_MENU_MS = 400; // iOS drops an alert shown while the menu is still sliding away
-const KEYBOARD_BEHAVIOR = Platform.OS === "ios" ? "padding" : "height";
 const BUSY_NOTICE = "One moment, the last action is still running.";
 
 // Actions that create something a repeat would duplicate carry an id, so the server can ignore a retry after a timeout.
@@ -43,7 +41,7 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
   const markedFor = useRef<string | null>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
-  const atBottom = useRef(true);
+  const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
   const setDraft = (text: string) => setDrafts((current) => ({ ...current, [composerMode]: text }));
 
@@ -105,7 +103,7 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
     if (!canSend(draft, contact, busy)) return;
     const text = draft;
     const sent = await run({ type: composerMode === "reply" ? "send" : "note", text });
-    if (sent) { atBottom.current = true; setDrafts((current) => (current[composerMode] === text ? { ...current, [composerMode]: "" } : current)); } // not cleared if you already started a new message
+    if (sent) { list.current?.scrollToOffset({ offset: 0, animated: false }); setDrafts((current) => (current[composerMode] === text ? { ...current, [composerMode]: "" } : current)); } // not cleared if you already started a new message
   };
 
   const pick = (item: MenuItem) => {
@@ -122,7 +120,7 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
   const composerShown = load === "ready" && contact !== null && !contact.blocked;
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={KEYBOARD_BEHAVIOR}>
+    <KeyboardLift style={styles.fill}>
       <View style={styles.header}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to chats" style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <Text style={styles.backText}>‹</Text>
@@ -156,21 +154,16 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
         </View>
       ) : null}
 
-      {load === "ready" ? (
+      {load === "ready" && messages.length === 0 ? <Text style={[styles.stateText, styles.empty]}>No messages yet.</Text> : null}
+      {load === "ready" && messages.length > 0 ? (
         <FlatList
           ref={list}
-          data={messages}
+          inverted // offset 0 is the newest message, so opening a chat lands on it, and a new message appears at the bottom
+          data={thread}
           keyExtractor={(m) => m.id}
           renderItem={({ item }) => <Bubble message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} />}
           contentContainerStyle={styles.thread}
-          initialNumToRender={MAX_THREAD} // the whole thread (at most 300 messages) is laid out at once, so "scroll to the newest" lands on the end
-          onScroll={(e) => {
-            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-            atBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < NEAR_BOTTOM_PX;
-          }}
-          scrollEventThrottle={100}
-          onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }} // stay at the newest message unless you scrolled up to read
-          ListEmptyComponent={<Text style={[styles.stateText, styles.empty]}>No messages yet.</Text>}
+          keyboardShouldPersistTaps="handled"
         />
       ) : null}
 
@@ -203,7 +196,7 @@ export function ChatScreen({ api, session, waId, onBack, onSignedOut }: Props) {
         onTag={(text, on) => run({ type: "tag", text, value: on })}
         onSaveNotes={(text) => run({ type: "notes", text })}
       />
-    </KeyboardAvoidingView>
+    </KeyboardLift>
   );
 }
 

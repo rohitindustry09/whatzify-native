@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardLift } from "../KeyboardLift";
 import type { Api } from "../api";
 import { formatCode, isCompleteCode } from "../code";
 import { pairMessage } from "../messages";
@@ -40,7 +41,7 @@ export function PairScreen({ api, notice, onPaired }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardLift style={styles.fill}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.brand}>Whatzify</Text>
         <Text style={styles.title}>Link this phone to your store</Text>
@@ -84,7 +85,7 @@ export function PairScreen({ api, notice, onPaired }: Props) {
           {busy ? <ActivityIndicator color={colors.accentInk} /> : <Text style={styles.buttonText}>Link this phone</Text>}
         </Pressable>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardLift>
   );
 }
 
