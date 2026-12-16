@@ -1,0 +1,392 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assertSafeBaseUrl, createApi } from "./api";
+
+type Call = { url: string; init: RequestInit };
+const BASE = "https://whatzify.example";
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+const apiWith = (respond: (call: Call) => Response | Promise<Response>, over: { timeoutMs?: number; baseUrl?: string } = {}) => {
+  const calls: Call[] = [];
+  const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+    const call = { url: String(url), init: init ?? {} };
+    calls.push(call);
+    return respond(call);
+  }) as typeof fetch;
+  return { api: createApi({ baseUrl: over.baseUrl ?? BASE, fetchFn, timeoutMs: over.timeoutMs ?? 1000 }), calls };
+};
+
+test("pairing sends the code and phone name as JSON and returns the token", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, token: "wzm_x", shop: "s.myshopify.com", deviceId: "d1", deviceName: "My phone" }));
+  const result = await api.pair("ABCD-EFGH", "My phone");
+  assert.deepEqual(result, { ok: true, token: "wzm_x", shop: "s.myshopify.com", deviceId: "d1", deviceName: "My phone" });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/pair`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { code: "ABCD-EFGH", deviceName: "My phone" });
+});
+
+test("a wrong code, a rate limit and a server error each give their own reason", async () => {
+  assert.deepEqual(await apiWith(() => json(401, { ok: false, error: "invalid_code" })).api.pair("ABCD-EFGH", "p"), { ok: false, reason: "invalid_code" });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false }, { "retry-after": "120" })).api.pair("ABCD-EFGH", "p"), { ok: false, reason: "rate_limited", retryAfterSec: 120 });
+  assert.deepEqual(await apiWith(() => json(500, { ok: false })).api.pair("ABCD-EFGH", "p"), { ok: false, reason: "server" });
+});
+
+test("no connection, a timeout and a garbled answer never throw", async () => {
+  assert.deepEqual(await apiWith(() => { throw new TypeError("Network request failed"); }).api.pair("ABCD-EFGH", "p"), { ok: false, reason: "network" });
+  const hang = apiWith((call) => new Promise<Response>((_, reject) => call.init.signal?.addEventListener("abort", () => reject(new Error("aborted")))), { timeoutMs: 20 });
+  assert.deepEqual(await hang.api.pair("ABCD-EFGH", "p"), { ok: false, reason: "network" });
+  const garbled = apiWith(() => new Response("<html>oops</html>", { status: 200 }));
+  assert.deepEqual(await garbled.api.pair("ABCD-EFGH", "p"), { ok: false, reason: "server" });
+  const incomplete = apiWith(() => json(200, { ok: true })); // success without a token is not success
+  assert.deepEqual(await incomplete.api.pair("ABCD-EFGH", "p"), { ok: false, reason: "server" });
+});
+
+test("ping sends the token in the Authorization header, never in the address", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, shop: "s.myshopify.com", deviceName: "My phone", serverTime: "2026-12-15T10:00:00.000Z" }));
+  assert.deepEqual(await api.ping("wzm_secret"), { ok: true, shop: "s.myshopify.com", deviceName: "My phone" });
+  const headers = calls[0]?.init.headers as Record<string, string>;
+  assert.equal(headers.Authorization, "Bearer wzm_secret");
+  assert.ok(!calls[0]?.url.includes("wzm_secret"));
+});
+
+test("ping tells a signed-out phone apart from a server that cannot be reached", async () => {
+  assert.deepEqual(await apiWith(() => json(401, { ok: false, error: "unauthorized" })).api.ping("wzm_x"), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("offline"); }).api.ping("wzm_x"), { ok: false, reason: "network" });
+  assert.deepEqual(await apiWith(() => json(502, {})).api.ping("wzm_x"), { ok: false, reason: "server" });
+});
+
+test("unlink counts as done when the server says yes, or says the token was already dead", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true }));
+  assert.deepEqual(await api.unlink("wzm_x"), { ok: true });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/unlink`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.unlink("wzm_x"), { ok: true });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("offline"); }).api.unlink("wzm_x"), { ok: false, reason: "network" });
+});
+
+test("a trailing slash on the server address is harmless", async () => {
+  const { api, calls } = apiWith(() => json(401, {}), { baseUrl: `${BASE}/` });
+  await api.pair("ABCD-EFGH", "p");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/pair`);
+});
+
+test("the server address must be https, except for a computer on your own network while developing", () => {
+  assert.equal(assertSafeBaseUrl("https://whatzify.rentpr.in"), "https://whatzify.rentpr.in");
+  assert.equal(assertSafeBaseUrl("https://whatzify.rentpr.in/"), "https://whatzify.rentpr.in");
+  for (const dev of ["http://localhost:3000", "http://127.0.0.1:3000", "http://10.0.2.2:3000", "http://192.168.1.20:3000", "http://172.16.0.5:3000"]) {
+    assert.equal(assertSafeBaseUrl(dev), dev);
+  }
+  for (const bad of ["http://whatzify.rentpr.in", "http://evil.example", "ftp://x.example", "whatzify.rentpr.in", "", "http://192.168.1.20.evil.example"]) {
+    assert.throws(() => assertSafeBaseUrl(bad), /server address/i, `accepted ${bad}`);
+  }
+});
+
+test("a released app refuses plain http even for a local address; a development build allows it", () => {
+  const flags = globalThis as { __DEV__?: boolean };
+  const before = flags.__DEV__;
+  try {
+    flags.__DEV__ = false;
+    assert.throws(() => assertSafeBaseUrl("http://192.168.1.20:3000"), /https/i);
+    assert.equal(assertSafeBaseUrl("https://whatzify.example/"), "https://whatzify.example");
+    flags.__DEV__ = true;
+    assert.equal(assertSafeBaseUrl("http://192.168.1.20:3000/"), "http://192.168.1.20:3000");
+  } finally {
+    flags.__DEV__ = before;
+  }
+});
+
+test("a redirect is never followed, so the token cannot be sent somewhere else", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, shop: "s.myshopify.com", deviceName: "p" }));
+  await api.ping("wzm_x");
+  assert.equal(calls[0]?.init.redirect, "error");
+});
+
+const SUMMARY = { waId: "919876543210", name: "Asha", preview: "hello", unread: 2, pinned: false, aiMode: "human", status: "open", at: "2026-12-15T10:00:00.000Z", tags: ["vip"] };
+
+test("the chat list is asked for with the filter and search encoded, and carries the token in the header only", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, filter: "unread", q: "a&b #1", totalUnread: 2, chats: [SUMMARY] }));
+  const result = await api.chats("wzm_x", "unread", "a&b #1");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats?f=unread&q=${encodeURIComponent("a&b #1")}`);
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_x");
+  assert.equal(calls[0]?.url.includes("wzm_x"), false);
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.equal(result.totalUnread, 2);
+    assert.deepEqual(result.chats, [SUMMARY]);
+  }
+});
+
+test("a chat list that arrives garbled is a server problem, and one row that is not usable is dropped, not shown broken", async () => {
+  const garbled = apiWith(() => json(200, { ok: true, chats: "nope" }));
+  assert.deepEqual(await garbled.api.chats("wzm_x", "all", ""), { ok: false, reason: "server" });
+  const mixed = apiWith(() => json(200, { ok: true, filter: "all", q: "", totalUnread: 0, chats: [SUMMARY, { name: "no id" }, null, 7] }));
+  const result = await mixed.api.chats("wzm_x", "all", "");
+  assert.ok(result.ok);
+  if (result.ok) assert.equal(result.chats.length, 1);
+});
+
+test("a signed-out phone, being offline and a broken server each have their own reason for the chat list", async () => {
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.chats("wzm_x", "all", ""), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("offline"); }).api.chats("wzm_x", "all", ""), { ok: false, reason: "network" });
+  assert.deepEqual(await apiWith(() => json(502, {})).api.chats("wzm_x", "all", ""), { ok: false, reason: "server" });
+});
+
+test("opening a chat encodes its id, returns the person and messages, and reports a missing chat as not found", async () => {
+  const contact = { waId: "919876543210", name: "Asha", aiMode: "ai", status: "open", archived: false, pinned: false, blocked: false, optedOut: false, tags: [], notes: "", reason: "", since: "2026-12-01T00:00:00.000Z", phone: "919876543210" };
+  const message = { id: "m1", role: "user", body: "hi", status: "sent", source: "customer", createdAt: "2026-12-15T10:00:00.000Z", cards: [] };
+  const { api, calls } = apiWith(() => json(200, { ok: true, contact, messages: [message, { nope: true }] }));
+  const result = await api.chat("wzm_x", "a/b?c");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/${encodeURIComponent("a/b?c")}`);
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.equal(result.contact.name, "Asha");
+    assert.deepEqual(result.messages.map((m) => m.id), ["m1"]); // the unusable row is dropped
+  }
+  assert.deepEqual(await apiWith(() => json(404, { ok: false, error: "not_found" })).api.chat("wzm_x", "1"), { ok: false, reason: "not_found" });
+  assert.deepEqual(await apiWith(() => json(401, {})).api.chat("wzm_x", "1"), { ok: false, reason: "unauthorized" });
+});
+
+test("the pulse returns the marker, and nothing else is trusted", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, marker: "3:99:1:0:2", serverTime: "x" }));
+  assert.deepEqual(await api.pulse("wzm_x"), { ok: true, marker: "3:99:1:0:2" });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/pulse`);
+  assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.pulse("wzm_x"), { ok: false, reason: "server" });
+});
+
+test("an action is posted to the chat's own address with the token in the header, and success is ok", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true }));
+  assert.deepEqual(await api.act("wzm_x", "9198 76", { type: "send", text: "Your order ships today" }), { ok: true });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/9198%2076/action`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { type: "send", text: "Your order ships today" });
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_x");
+});
+
+test("an action the server refuses brings its reason; the other outcomes each have their own reason", async () => {
+  assert.deepEqual(await apiWith(() => json(422, { ok: false, error: "This contact is blocked. Unblock them first." })).api.act("t", "1", { type: "read" }),
+    { ok: false, reason: "refused", message: "This contact is blocked. Unblock them first." });
+  assert.deepEqual(await apiWith(() => json(422, {})).api.act("t", "1", { type: "read" }), { ok: false, reason: "refused", message: "That could not be done." });
+  assert.deepEqual(await apiWith(() => json(404, { ok: false })).api.act("t", "1", { type: "read" }), { ok: false, reason: "not_found" });
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.act("t", "1", { type: "read" }), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false }, { "retry-after": "30" })).api.act("t", "1", { type: "read" }), { ok: false, reason: "rate_limited", retryAfterSec: 30 });
+  assert.deepEqual(await apiWith(() => json(400, { ok: false })).api.act("t", "1", { type: "read" }), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => json(500, { ok: false })).api.act("t", "1", { type: "read" }), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("offline"); }).api.act("t", "1", { type: "read" }), { ok: false, reason: "network" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: false })).api.act("t", "1", { type: "read" }), { ok: false, reason: "server" }); // 200 without ok:true is not success
+});
+
+test("a refusal's reason is cut to a sensible length", async () => {
+  const result = await apiWith(() => json(422, { ok: false, error: "E".repeat(900) })).api.act("t", "1", { type: "read" });
+  assert.equal(result.ok, false);
+  if (!result.ok && result.reason === "refused") assert.ok(result.message.length <= 200);
+});
+
+test("the unread count of a chat is read from the server's answer", async () => {
+  const body = { ok: true, contact: { waId: "1", name: "Asha", aiMode: "ai", status: "open", unread: 4 }, messages: [] };
+  const result = await apiWith(() => json(200, body)).api.chat("t", "1");
+  assert.equal(result.ok && result.contact.unread, 4);
+  const noCount = await apiWith(() => json(200, { ...body, contact: { ...body.contact, unread: "lots" } })).api.chat("t", "1");
+  assert.equal(noCount.ok && noCount.contact.unread, 0);
+});
+
+test("home is read with the token, and what the server sends is checked before it is trusted", async () => {
+  const { api, calls } = apiWith(() => json(200, {
+    ok: true, status: "CONNECTED", phone: "919800000001", open: 3, unread: 5, human: 1, received: 12, aiReplies: 9, agentReplies: 2, carts: 4,
+    recent: [{ waId: "1", name: "Asha", preview: "hi", unread: 2, aiMode: "ai" }, { name: "no id" }, "junk"],
+  }));
+  const result = await api.home("wzm_t");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/home`);
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_t");
+  assert.deepEqual(result, {
+    ok: true, status: "CONNECTED", phone: "919800000001", open: 3, unread: 5, human: 1, received: 12, aiReplies: 9, agentReplies: 2, carts: 4,
+    recent: [{ waId: "1", name: "Asha", preview: "hi", unread: 2, aiMode: "ai" }],
+  });
+  const odd = await apiWith(() => json(200, { ok: true, open: "many", recent: "none" })).api.home("t");
+  assert.deepEqual(odd, { ok: true, status: "IDLE", phone: null, open: 0, unread: 0, human: 0, received: 0, aiReplies: 0, agentReplies: 0, carts: 0, recent: [] });
+});
+
+test("the page calls each give their own reason when signed out, offline or failing", async () => {
+  for (const call of [(a: ReturnType<typeof apiWith>["api"]) => a.home("t"), (a: ReturnType<typeof apiWith>["api"]) => a.whatsapp("t"), (a: ReturnType<typeof apiWith>["api"]) => a.orders("t", { q: "", days: 7, status: "all" })]) {
+    assert.deepEqual(await call(apiWith(() => json(401, { ok: false })).api), { ok: false, reason: "unauthorized" });
+    assert.deepEqual(await call(apiWith(() => { throw new TypeError("offline"); }).api), { ok: false, reason: "network" });
+    assert.deepEqual(await call(apiWith(() => json(500, { ok: false })).api), { ok: false, reason: "server" });
+    assert.deepEqual(await call(apiWith(() => json(200, { ok: false })).api), { ok: false, reason: "server" });
+  }
+});
+
+test("the WhatsApp state is read tidily, with a default for anything missing", async () => {
+  const { api, calls } = apiWith(() => json(200, {
+    ok: true, status: "RECONNECTING", phone: "919800000001", linked: true, error: null, lastConnectedAt: "2026-12-15T09:00:00.000Z", lastInboundAt: null, lastOutboundAt: 5,
+    queued: 2, failed: 1, workerDown: false, commandPending: true,
+    disconnects: [{ at: "2026-12-15T08:00:00.000Z", code: 428, reason: "Connection closed" }, { reason: "no time" }, 7],
+    lastFailure: { error: "not on WhatsApp", at: "2026-12-15T07:00:00.000Z" },
+  }));
+  const result = await api.whatsapp("t");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/whatsapp`);
+  assert.deepEqual(result, {
+    ok: true, status: "RECONNECTING", phone: "919800000001", linked: true, error: null, lastConnectedAt: "2026-12-15T09:00:00.000Z", lastInboundAt: null, lastOutboundAt: null,
+    queued: 2, failed: 1, workerDown: false, commandPending: true,
+    disconnects: [{ at: "2026-12-15T08:00:00.000Z", code: 428, reason: "Connection closed" }],
+    lastFailure: { error: "not on WhatsApp", at: "2026-12-15T07:00:00.000Z" },
+  });
+});
+
+test("a WhatsApp command is posted as JSON, and success is ok", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true }));
+  assert.deepEqual(await api.whatsappCommand("t", "restart"), { ok: true });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/whatsapp/command`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { intent: "restart" });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false }, { "retry-after": "30" })).api.whatsappCommand("t", "start"), { ok: false, reason: "rate_limited", retryAfterSec: 30 });
+  assert.deepEqual(await apiWith(() => json(400, { ok: false })).api.whatsappCommand("t", "stop"), { ok: false, reason: "server" });
+});
+
+test("orders are asked for with the search, period and status in the address, all encoded", async () => {
+  const { api, calls } = apiWith(() => json(200, {
+    ok: true, q: "a&b", days: 7, status: "shipped", error: null, total: 2, capped: false, counts: { all: 2, shipped: 1, bad: "x" },
+    orders: [
+      { id: "gid://shopify/Order/1", name: "#1", placed: "2026-12-14", customer: "Asha", phone: "+91", email: "a@b.c", payment: "paid", fulfillment: "fulfilled", items: "Diya x2", total: "100 INR",
+        conf: { status: "SENT", detail: "ok" }, answer: "CONFIRMED", ship: null },
+      { name: "no id" },
+    ],
+  }));
+  const result = await api.orders("t", { q: "a&b", days: 7, status: "shipped" });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/orders?q=a%26b&days=7&status=shipped`);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.orders.length, 1);
+  assert.deepEqual(result.orders[0]?.conf, { status: "SENT", detail: "ok" });
+  assert.equal(result.orders[0]?.ship, null);
+  assert.equal(result.counts.shipped, 1);
+  assert.equal(result.counts.bad, undefined);
+  await apiWith(() => json(200, { ok: true, orders: [] })).api.orders("t", { q: "", days: null, status: "all" });
+  const all = apiWith(() => json(200, { ok: true, orders: [] }));
+  await all.api.orders("t", { q: "", days: null, status: "all" });
+  assert.equal(all.calls[0]?.url, `${BASE}/api/m/orders?q=&days=all&status=all`);
+});
+
+test("an order message is sent by id, and the server's sentence comes back whether or not it worked", async () => {
+  const sent = apiWith(() => json(200, { ok: true, message: "Message sent." }));
+  assert.deepEqual(await sent.api.orderAction("t", "send_confirmation", "gid://shopify/Order/1"), { ok: true, message: "Message sent." });
+  assert.equal(sent.calls[0]?.url, `${BASE}/api/m/orders/action`);
+  assert.deepEqual(JSON.parse(String(sent.calls[0]?.init.body)), { intent: "send_confirmation", orderId: "gid://shopify/Order/1" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: false, message: "Skipped: opted out." })).api.orderAction("t", "send_shipping", "gid://shopify/Order/1"), { ok: false, reason: "refused", message: "Skipped: opted out." });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false })).api.orderAction("t", "send_shipping", "gid://shopify/Order/1"), { ok: false, reason: "rate_limited" });
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.orderAction("t", "send_shipping", "gid://shopify/Order/1"), { ok: false, reason: "unauthorized" });
+});
+
+test("the assistant is read tidily and saved as text fields only", async () => {
+  const { api, calls } = apiWith(() => json(200, {
+    ok: true, version: 3, storeName: "TheBrasstown",
+    cfg: { assistantName: "Maya", tone: "warm", language: "English", welcomeMessage: "", responseLength: "short", instructions: "Say Namaste.", sessionIdleMinutes: 10 },
+    versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }, { version: 2 }],
+  }));
+  const result = await api.assistant("t");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/assistant`);
+  assert.deepEqual(result, {
+    ok: true, version: 3, storeName: "TheBrasstown",
+    cfg: { assistantName: "Maya", tone: "warm", language: "English", welcomeMessage: "", responseLength: "short", instructions: "Say Namaste.", sessionIdleMinutes: 10 },
+    versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }],
+  });
+  const saved = apiWith(() => json(200, { ok: true, message: "Saved as version 4. Try it in the AI Playground." }));
+  assert.deepEqual(await saved.api.assistantSave("t", { intent: "brand", storeName: "X" }), { ok: true, message: "Saved as version 4. Try it in the AI Playground." });
+  assert.equal(saved.calls[0]?.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(saved.calls[0]?.init.body)), { intent: "brand", storeName: "X" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: false, message: "The assistant needs a name." })).api.assistantSave("t", { intent: "save" }), { ok: false, reason: "refused", message: "The assistant needs a name." });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false })).api.assistantSave("t", { intent: "save" }), { ok: false, reason: "rate_limited" });
+});
+
+test("automations are read tidily and changed with text fields", async () => {
+  const { api } = apiWith(() => json(200, {
+    ok: true,
+    rules: [{ kind: "order_confirmation", title: "Order confirmation", when: "On order", vars: ["name", 5], enabled: true, template: "Hi", defaultTemplate: "Hi" }, { title: "no kind" }],
+    audience: { mode: "selected", numbersText: "+91", applyToChat: false },
+    chat: { welcome: "w", welcomeDefault: "wd", detailsTemplate: "d", detailsDefault: "dd" },
+    logs: [{ id: "L1", kind: "order_confirmation", title: "Order confirmation", order: "#1", to: "9198", status: "FAILED", detail: "no phone", at: "2026-12-15T09:00:00.000Z" }, { kind: "x" }],
+  }));
+  const result = await api.automations("t");
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.rules, [{ kind: "order_confirmation", title: "Order confirmation", when: "On order", vars: ["name"], enabled: true, template: "Hi", defaultTemplate: "Hi" }]);
+  assert.deepEqual(result.audience, { mode: "selected", numbersText: "+91", applyToChat: false });
+  assert.equal(result.logs.length, 1);
+  const changed = apiWith(() => json(200, { ok: true, message: "Saved. This automation is ON." }));
+  assert.deepEqual(await changed.api.automationsAction("t", { intent: "save", kind: "order_confirmation", template: "Hi", enabled: "on" }), { ok: true, message: "Saved. This automation is ON." });
+  assert.equal(changed.calls[0]?.url, `${BASE}/api/m/automations`);
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.automations("t"), { ok: false, reason: "unauthorized" });
+});
+
+test("the playground is read tidily and sent with a longer wait, because the assistant can be slow", async () => {
+  const read = apiWith(() => json(200, {
+    ok: true, profiles: [{ id: "new", label: "New customer" }, { label: "no id" }], profile: { id: "new", name: "Priya" }, scenarios: ["Show me your products", 5],
+    messages: [{ id: "m1", role: "user", body: "hi", status: "read", createdAt: "2026-12-16T09:00:00.000Z" }, { id: "m2", role: "assistant", body: "Namaste!", status: "read", createdAt: "2026-12-16T09:00:01.000Z" }, { body: "no id" }],
+    lastIntent: "greeting", lastSource: "model", memory: "Interested in diyas", cart: [{ title: "Diya", variantTitle: "Default", qty: 2, price: "100", currency: "INR", url: "https://s/p" }, { qty: "x" }],
+  }));
+  const result = await read.api.playground("t", "new");
+  assert.equal(read.calls[0]?.url, `${BASE}/api/m/playground?p=new`);
+  assert.deepEqual(result, {
+    ok: true, profiles: [{ id: "new", label: "New customer" }], profile: { id: "new", name: "Priya" }, scenarios: ["Show me your products"],
+    messages: [{ id: "m1", role: "user", body: "hi", status: "read", createdAt: "2026-12-16T09:00:00.000Z" }, { id: "m2", role: "assistant", body: "Namaste!", status: "read", createdAt: "2026-12-16T09:00:01.000Z" }],
+    lastIntent: "greeting", lastSource: "model", memory: "Interested in diyas", cart: [{ title: "Diya", variantTitle: "Default", qty: 2, price: "100", currency: "INR", url: "https://s/p" }],
+  });
+  const sent = apiWith(() => json(200, { ok: true }));
+  assert.deepEqual(await sent.api.playgroundAct("t", { intent: "send", profile: "new", text: "hello" }), { ok: true });
+  assert.deepEqual(JSON.parse(String(sent.calls[0]?.init.body)), { intent: "send", profile: "new", text: "hello" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: false })).api.playgroundAct("t", { intent: "send", profile: "new", text: " " }), { ok: false, reason: "refused" });
+  assert.deepEqual(await apiWith(() => json(429, { ok: false })).api.playgroundAct("t", { intent: "send", profile: "new", text: "x" }), { ok: false, reason: "rate_limited" });
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.playground("t", "new"), { ok: false, reason: "unauthorized" });
+});
+
+test("reviews are read tidily, and stopping the waiting messages uses the sentence the server gives", async () => {
+  const read = apiWith(() => json(200, {
+    ok: true, days: 30, error: null, capped: false, storeName: "TheBrasstown", connected: true, whatsappReady: true, queue: { waiting: 2, next: "2026-12-16T11:00:00.000Z", last: null },
+    cfg: { autoEnabled: true, autoSince: "2026-12-01T00:00:00.000Z", delayDays: 7, sendFromHour: 10, sendToHour: 19, dailyCap: 150, hasReviewLink: true },
+    rows: [{ id: "o1", order: "#1001", customer: "Asha", phone: "+91", product: "Diya", more: 1, deliveredAt: "2026-12-10T10:00:00.000Z", estimated: false, ask: { state: "sent", source: "manual", at: "2026-12-11T10:00:00.000Z", asks: 1, detail: "" }, blocked: "" }, { order: "no id" }],
+    upcoming: [{ order: "#1002", customer: "Ravi", product: "Bell", due: "2026-12-17T10:00:00.000Z" }],
+    batches: [{ batchId: "b1", source: "auto", at: "2026-12-11T10:00:00.000Z", tally: { total: 2, received: 0, read: 1, sent: 1, queued: 0, failed: 0, skipped: 0 }, people: [{ order: "#1", customer: "A", phone: "+91", product: "P", state: "read", at: "2026-12-11T10:00:00.000Z", detail: "" }] }],
+  }));
+  const result = await read.api.reviews("t", 30);
+  assert.equal(read.calls[0]?.url, `${BASE}/api/m/reviews?days=30`);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0]?.ask?.state, "sent");
+  assert.deepEqual(result.cfg, { autoEnabled: true, autoSince: "2026-12-01T00:00:00.000Z", delayDays: 7, sendFromHour: 10, sendToHour: 19, dailyCap: 150, hasReviewLink: true });
+  assert.deepEqual(result.queue, { waiting: 2, next: "2026-12-16T11:00:00.000Z", last: null });
+  assert.equal(result.batches[0]?.tally.read, 1);
+  assert.equal(result.upcoming.length, 1);
+  const all = apiWith(() => json(200, { ok: true, rows: [], upcoming: [], batches: [], queue: {}, cfg: {} }));
+  await all.api.reviews("t", null);
+  assert.equal(all.calls[0]?.url, `${BASE}/api/m/reviews?days=all`);
+  const stop = apiWith(() => json(200, { ok: true, message: "Stopped: 2 messages that had not been sent yet were cancelled." }));
+  assert.deepEqual(await stop.api.reviewsStop("t"), { ok: true, message: "Stopped: 2 messages that had not been sent yet were cancelled." });
+  assert.deepEqual(JSON.parse(String(stop.calls[0]?.init.body)), { intent: "stopQueue" });
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.reviews("t", 30), { ok: false, reason: "unauthorized" });
+});
+
+test("the push status is read with the phone token", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, enabled: true }));
+  assert.deepEqual(await api.push("wzm_x"), { ok: true, enabled: true });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/push`);
+  assert.equal(calls[0]?.init.method, "GET");
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_x");
+});
+
+test("turning push on sends the address, turning it off sends null", async () => {
+  const { api, calls } = apiWith((call) => json(200, { ok: true, enabled: JSON.parse(String(call.init.body)).token !== null }));
+  assert.deepEqual(await api.pushSet("wzm_x", "ExponentPushToken[abc12345]"), { ok: true, enabled: true });
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { token: "ExponentPushToken[abc12345]" });
+  assert.deepEqual(await api.pushSet("wzm_x", null), { ok: true, enabled: false });
+  assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), { token: null });
+});
+
+test("push calls tell signed-out, rate-limited, refused and offline apart", async () => {
+  assert.deepEqual((await apiWith(() => json(401, { ok: false })).api.push("wzm_x")), { ok: false, reason: "unauthorized" });
+  assert.equal((await apiWith(() => json(429, { ok: false }, { "retry-after": "7" })).api.pushSet("wzm_x", null)).ok, false);
+  assert.deepEqual(await apiWith(() => json(400, { ok: false })).api.pushSet("wzm_x", "bad"), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.push("wzm_x"), { ok: false, reason: "server" }); // no "enabled" in the answer
+  const offline = createApi({ baseUrl: BASE, fetchFn: (async () => { throw new Error("down"); }) as typeof fetch, timeoutMs: 50 });
+  assert.deepEqual(await offline.push("wzm_x"), { ok: false, reason: "network" });
+});

@@ -1,0 +1,525 @@
+/**
+ * The phone's calls to the Whatzify server. Every call returns a result and never throws, so a screen can always show
+ * something sensible. The device token goes in the Authorization header only, never in an address.
+ */
+export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
+export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
+
+export type PairResult = { ok: true; token: string; shop: string; deviceId: string; deviceName: string } | Failure;
+export type PingResult = { ok: true; shop: string; deviceName: string } | Failure;
+export type UnlinkResult = { ok: true } | Failure;
+
+export type ChatSummary = {
+  waId: string; name: string; preview: string; unread: number; pinned: boolean; aiMode: string; status: string; at: string | null; tags: string[];
+};
+export type ChatListData = { filter: string; q: string; totalUnread: number; chats: ChatSummary[] };
+export type ChatListResult = ({ ok: true } & ChatListData) | Failure;
+
+export type ChatContact = {
+  waId: string; name: string; aiMode: string; status: string; archived: boolean; pinned: boolean; blocked: boolean; optedOut: boolean;
+  tags: string[]; notes: string; reason: string; since: string; phone: string; unread: number;
+};
+export type ChatMessage = { id: string; role: string; body: string; status: string; source: string; createdAt: string; cards: unknown[]; error?: string };
+export type ChatResult = { ok: true; contact: ChatContact; messages: ChatMessage[] } | Failure | { ok: false; reason: "not_found" };
+
+export type PulseResult = { ok: true; marker: string } | Failure;
+
+export type HomeChat = { waId: string; name: string; preview: string; unread: number; aiMode: string };
+export type HomeData = {
+  status: string; phone: string | null; open: number; unread: number; human: number; received: number; aiReplies: number; agentReplies: number; carts: number; recent: HomeChat[];
+};
+export type HomeResult = ({ ok: true } & HomeData) | Failure;
+
+export type Disconnect = { at: string; code: number | null; reason: string };
+export type WhatsappData = {
+  status: string; phone: string | null; linked: boolean; error: string | null; lastConnectedAt: string | null; lastInboundAt: string | null; lastOutboundAt: string | null;
+  queued: number; failed: number; workerDown: boolean; commandPending: boolean; disconnects: Disconnect[]; lastFailure: { error: string; at: string } | null;
+};
+export type WhatsappResult = ({ ok: true } & WhatsappData) | Failure;
+/** Logging out, and linking a new number by QR, are done on the desktop in Shopify admin: the phone cannot ask for them. */
+export type WhatsappCommand = "start" | "restart" | "stop" | "retryFailed";
+export type CommandResult = { ok: true } | Failure;
+
+export type AutoState = { status: string; detail: string } | null;
+export type OrderRow = {
+  id: string; name: string; placed: string; customer: string; phone: string; email: string; payment: string; fulfillment: string; items: string; total: string;
+  conf: AutoState; answer: string | null; ship: AutoState;
+};
+export type OrdersQuery = { q: string; days: number | null; status: string };
+export type OrdersData = { q: string; days: number | null; status: string; error: string | null; orders: OrderRow[]; total: number; counts: Record<string, number>; capped: boolean };
+export type OrdersResult = ({ ok: true } & OrdersData) | Failure;
+export type OrderIntent = "send_confirmation" | "send_shipping";
+export type Persona = { assistantName: string; tone: string; language: string; welcomeMessage: string; responseLength: string; instructions: string; sessionIdleMinutes: number };
+export type AssistantVersion = { id: string; version: number; at: string; name: string };
+export type AssistantData = { version: number; storeName: string; cfg: Persona; versions: AssistantVersion[] };
+export type AssistantResult = ({ ok: true } & AssistantData) | Failure;
+/** Text fields only, the same names the Shopify page's form uses. */
+export type SettingsFields = Record<string, string>;
+export type SaveResult = { ok: true; message: string } | Failure | { ok: false; reason: "refused"; message: string };
+
+export type AutomationRule = { kind: string; title: string; when: string; vars: string[]; enabled: boolean; template: string; defaultTemplate: string };
+export type AutomationLog = { id: string; kind: string; title: string; order: string; to: string; status: string; detail: string; at: string };
+export type AutomationsData = {
+  rules: AutomationRule[];
+  audience: { mode: string; numbersText: string; applyToChat: boolean };
+  chat: { welcome: string; welcomeDefault: string; detailsTemplate: string; detailsDefault: string };
+  logs: AutomationLog[];
+};
+export type AutomationsResult = ({ ok: true } & AutomationsData) | Failure;
+
+export type PlaygroundMessage = { id: string; role: "user" | "assistant"; body: string; status: string; createdAt: string };
+export type PlaygroundCartLine = { title: string; variantTitle: string; qty: number; price: string; currency: string; url: string };
+export type PlaygroundData = {
+  profiles: { id: string; label: string }[]; profile: { id: string; name: string }; scenarios: string[];
+  messages: PlaygroundMessage[]; lastIntent: string | null; lastSource: string | null; memory: string; cart: PlaygroundCartLine[];
+};
+export type PlaygroundResult = ({ ok: true } & PlaygroundData) | Failure;
+export type PlaygroundFields = { intent: "send" | "reset"; profile: string; text?: string };
+export type PlaygroundActResult = { ok: true } | Failure | { ok: false; reason: "refused" };
+
+export type ReviewAsk = { state: string; source: string; at: string; asks: number; detail: string };
+export type ReviewRowData = { id: string; order: string; customer: string; phone: string; product: string; more: number; deliveredAt: string; estimated: boolean; ask: ReviewAsk | null; blocked: string };
+export type ReviewUpcoming = { order: string; customer: string; product: string; due: string };
+export type ReviewPerson = { order: string; customer: string; phone: string; product: string; state: string; at: string; detail: string };
+export type ReviewTally = { total: number; received: number; read: number; sent: number; queued: number; failed: number; skipped: number };
+export type ReviewBatch = { batchId: string; source: string; at: string; tally: ReviewTally; people: ReviewPerson[] };
+export type ReviewsData = {
+  days: number | null; error: string | null; capped: boolean; storeName: string; connected: boolean; whatsappReady: boolean;
+  queue: { waiting: number; next: string | null; last: string | null };
+  cfg: { autoEnabled: boolean; autoSince: string | null; delayDays: number; sendFromHour: number; sendToHour: number; dailyCap: number; hasReviewLink: boolean };
+  rows: ReviewRowData[]; upcoming: ReviewUpcoming[]; batches: ReviewBatch[];
+};
+export type ReviewsResult = ({ ok: true } & ReviewsData) | Failure;
+
+export type OrderActionResult = { ok: true; message: string } | Failure | { ok: false; reason: "refused"; message: string };
+
+/** What the phone can do to a chat. `value` sets an exact state, so a request sent twice cannot flip it back. */
+export type PhoneAction =
+  | { type: "send" | "note"; text: string; requestId?: string } // the id lets the server ignore a repeat, so a retry after a timeout cannot message the customer twice
+  | { type: "notes"; text: string }
+  | { type: "resend"; messageId: string; requestId?: string }
+  | { type: "mode"; mode: "ai" | "paused" | "human" }
+  | { type: "resolve" | "reopen" | "read" | "unread" }
+  | { type: "archive" | "pin" | "block"; value?: boolean }
+  | { type: "tag"; text: string; value?: boolean };
+export type ActResult = { ok: true } | Failure | { ok: false; reason: "not_found" } | { ok: false; reason: "refused"; message: string };
+
+export type PushStatusResult = { ok: true; enabled: boolean } | Failure;
+
+export type Api = {
+  pair: (code: string, deviceName: string) => Promise<PairResult>;
+  ping: (token: string) => Promise<PingResult>;
+  unlink: (token: string) => Promise<UnlinkResult>;
+  chats: (token: string, filter: string, query: string) => Promise<ChatListResult>;
+  chat: (token: string, waId: string) => Promise<ChatResult>;
+  pulse: (token: string) => Promise<PulseResult>;
+  act: (token: string, waId: string, action: PhoneAction) => Promise<ActResult>;
+  home: (token: string) => Promise<HomeResult>;
+  whatsapp: (token: string) => Promise<WhatsappResult>;
+  whatsappCommand: (token: string, command: WhatsappCommand) => Promise<CommandResult>;
+  orders: (token: string, query: OrdersQuery) => Promise<OrdersResult>;
+  orderAction: (token: string, intent: OrderIntent, orderId: string) => Promise<OrderActionResult>;
+  assistant: (token: string) => Promise<AssistantResult>;
+  assistantSave: (token: string, fields: SettingsFields) => Promise<SaveResult>;
+  automations: (token: string) => Promise<AutomationsResult>;
+  automationsAction: (token: string, fields: SettingsFields) => Promise<SaveResult>;
+  playground: (token: string, profile: string) => Promise<PlaygroundResult>;
+  playgroundAct: (token: string, fields: PlaygroundFields) => Promise<PlaygroundActResult>;
+  reviews: (token: string, days: number | null) => Promise<ReviewsResult>;
+  reviewsStop: (token: string) => Promise<SaveResult>;
+  /** Does the server send this phone notifications? */
+  push: (token: string) => Promise<PushStatusResult>;
+  /** Give the server this phone's push address (turns notifications on), or null (turns them off). */
+  pushSet: (token: string, pushToken: string | null) => Promise<PushStatusResult>;
+};
+
+const MAX_REASON_CHARS = 200;
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+const PLAYGROUND_TIMEOUT_MS = 60_000;
+// Plain http is only for a computer on your own network while developing (the Android emulator reaches your PC at 10.0.2.2).
+const PRIVATE_HOST = /^(localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/;
+
+// React Native sets __DEV__ to false in a released app. In tests it is not set at all, which counts as development.
+const isDevelopmentBuild = () => (globalThis as { __DEV__?: boolean }).__DEV__ !== false;
+
+export function assertSafeBaseUrl(raw: string): string {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error("The server address is not a valid web address."); }
+  const secure = url.protocol === "https:";
+  const development = isDevelopmentBuild() && url.protocol === "http:" && PRIVATE_HOST.test(url.hostname);
+  if (!secure && !development) throw new Error("The server address must start with https://");
+  return raw.replace(/\/+$/, "");
+}
+
+type Raw = { kind: "network" } | { kind: "response"; status: number; retryAfterSec?: number; body: Record<string, unknown> | null };
+
+const asObject = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+const text = (body: Record<string, unknown> | null, key: string): string | null => {
+  const value = body?.[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+};
+
+// What the server sends is checked before the app trusts it: a missing or wrong-typed field gets a harmless default.
+const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const flag = (v: unknown): boolean => v === true;
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+const parseSummary = (v: unknown): ChatSummary | null => {
+  const o = asObject(v);
+  const waId = o ? str(o.waId) : "";
+  if (!o || !waId) return null;
+  return {
+    waId, name: str(o.name, `+${waId}`), preview: str(o.preview), unread: num(o.unread), pinned: flag(o.pinned), aiMode: str(o.aiMode, "ai"),
+    status: str(o.status, "open"), at: typeof o.at === "string" ? o.at : null, tags: strings(o.tags),
+  };
+};
+
+const parseMessage = (v: unknown): ChatMessage | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  if (!o || !id || typeof o.body !== "string") return null;
+  const error = str(o.error);
+  return {
+    id, role: str(o.role, "user"), body: o.body, status: str(o.status, "sent"), source: str(o.source), createdAt: str(o.createdAt),
+    cards: Array.isArray(o.cards) ? o.cards : [], ...(error ? { error } : {}),
+  };
+};
+
+const parseContact = (v: unknown): ChatContact | null => {
+  const o = asObject(v);
+  const waId = o ? str(o.waId) : "";
+  if (!o || !waId) return null;
+  return {
+    waId, name: str(o.name, `+${waId}`), aiMode: str(o.aiMode, "ai"), status: str(o.status, "open"), archived: flag(o.archived), pinned: flag(o.pinned),
+    blocked: flag(o.blocked), optedOut: flag(o.optedOut), tags: strings(o.tags), notes: str(o.notes), reason: str(o.reason), since: str(o.since), phone: str(o.phone),
+    unread: num(o.unread),
+  };
+};
+
+const orNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+const parseHomeChat = (v: unknown): HomeChat | null => {
+  const o = asObject(v);
+  const waId = o ? str(o.waId) : "";
+  if (!o || !waId) return null;
+  return { waId, name: str(o.name, `+${waId}`), preview: str(o.preview), unread: num(o.unread), aiMode: str(o.aiMode, "ai") };
+};
+
+const parseDisconnect = (v: unknown): Disconnect | null => {
+  const o = asObject(v);
+  const at = o ? str(o.at) : "";
+  if (!o || !at) return null;
+  return { at, code: typeof o.code === "number" && Number.isFinite(o.code) ? o.code : null, reason: str(o.reason) };
+};
+
+const parseAuto = (v: unknown): AutoState => {
+  const o = asObject(v);
+  return o && typeof o.status === "string" ? { status: o.status, detail: str(o.detail) } : null;
+};
+
+const parseOrder = (v: unknown): OrderRow | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  if (!o || !id) return null;
+  return {
+    id, name: str(o.name), placed: str(o.placed), customer: str(o.customer, "Guest"), phone: str(o.phone), email: str(o.email), payment: str(o.payment),
+    fulfillment: str(o.fulfillment), items: str(o.items), total: str(o.total), conf: parseAuto(o.conf), answer: orNull(o.answer), ship: parseAuto(o.ship),
+  };
+};
+
+const counts = (v: unknown): Record<string, number> => {
+  const o = asObject(v) ?? {};
+  return Object.fromEntries(Object.entries(o).filter((e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1])));
+};
+
+const parsePersona = (v: unknown): Persona => {
+  const o = asObject(v) ?? {};
+  return {
+    assistantName: str(o.assistantName), tone: str(o.tone), language: str(o.language), welcomeMessage: str(o.welcomeMessage), responseLength: str(o.responseLength, "short"),
+    instructions: str(o.instructions), sessionIdleMinutes: num(o.sessionIdleMinutes),
+  };
+};
+const parseVersion = (v: unknown): AssistantVersion | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, version: num(o.version), at: str(o.at), name: str(o.name) } : null;
+};
+const parseRule = (v: unknown): AutomationRule | null => {
+  const o = asObject(v);
+  const kind = o ? str(o.kind) : "";
+  return o && kind ? { kind, title: str(o.title, kind), when: str(o.when), vars: strings(o.vars), enabled: flag(o.enabled), template: str(o.template), defaultTemplate: str(o.defaultTemplate) } : null;
+};
+const parseLog = (v: unknown): AutomationLog | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, kind: str(o.kind), title: str(o.title, str(o.kind)), order: str(o.order), to: str(o.to), status: str(o.status), detail: str(o.detail), at: str(o.at) } : null;
+};
+
+const nullableStr = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+const parsePlaygroundMessage = (v: unknown): PlaygroundMessage | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, role: o.role === "user" ? "user" : "assistant", body: str(o.body), status: str(o.status), createdAt: str(o.createdAt) } : null;
+};
+const parseCartLine = (v: unknown): PlaygroundCartLine | null => {
+  const o = asObject(v);
+  const title = o ? str(o.title) : "";
+  return o && title ? { title, variantTitle: str(o.variantTitle), qty: num(o.qty), price: str(o.price), currency: str(o.currency), url: str(o.url) } : null;
+};
+const parseProfile = (v: unknown): { id: string; label: string } | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, label: str(o.label, id) } : null;
+};
+const parseAsk = (v: unknown): ReviewAsk | null => {
+  const o = asObject(v);
+  return o ? { state: str(o.state, "none"), source: str(o.source), at: str(o.at), asks: num(o.asks), detail: str(o.detail) } : null;
+};
+const parseReviewRow = (v: unknown): ReviewRowData | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, order: str(o.order), customer: str(o.customer), phone: str(o.phone), product: str(o.product), more: num(o.more), deliveredAt: str(o.deliveredAt), estimated: flag(o.estimated), ask: parseAsk(o.ask), blocked: str(o.blocked) } : null;
+};
+const parseUpcoming = (v: unknown): ReviewUpcoming | null => {
+  const o = asObject(v);
+  const order = o ? str(o.order) : "";
+  return o && order ? { order, customer: str(o.customer), product: str(o.product), due: str(o.due) } : null;
+};
+const parsePerson = (v: unknown): ReviewPerson | null => {
+  const o = asObject(v);
+  const order = o ? str(o.order) : "";
+  return o && order ? { order, customer: str(o.customer), phone: str(o.phone), product: str(o.product), state: str(o.state, "none"), at: str(o.at), detail: str(o.detail) } : null;
+};
+const parseBatch = (v: unknown): ReviewBatch | null => {
+  const o = asObject(v);
+  const batchId = o ? str(o.batchId) : "";
+  if (!o || !batchId) return null;
+  const t = asObject(o.tally) ?? {};
+  return { batchId, source: str(o.source), at: str(o.at), tally: { total: num(t.total), received: num(t.received), read: num(t.read), sent: num(t.sent), queued: num(t.queued), failed: num(t.failed), skipped: num(t.skipped) }, people: rows(o.people, parsePerson) };
+};
+
+const rows = <T>(v: unknown, parse: (item: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(parse).filter((x): x is T => x !== null) : []);
+
+export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }: { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number }): Api {
+  const base = assertSafeBaseUrl(baseUrl);
+
+  async function request(path: string, method: "GET" | "POST", payload?: unknown, token?: string, limitMs = timeoutMs): Promise<Raw> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limitMs);
+    try {
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (payload !== undefined) headers["Content-Type"] = "application/json";
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetchFn(`${base}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), signal: controller.signal, redirect: "error" });
+      const body = await res.json().then(asObject, () => null);
+      const wait = Number(res.headers.get("retry-after"));
+      return { kind: "response", status: res.status, body, ...(Number.isFinite(wait) && wait > 0 ? { retryAfterSec: wait } : {}) };
+    } catch {
+      return { kind: "network" }; // offline, timed out, or the connection dropped
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const NETWORK: Failure = { ok: false, reason: "network" };
+  const SERVER: Failure = { ok: false, reason: "server" };
+
+  const pushStatus = (raw: Awaited<ReturnType<typeof request>>): PushStatusResult => {
+    if (raw.kind === "network") return NETWORK;
+    if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+    if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+    return raw.status === 200 && raw.body?.ok === true && typeof raw.body.enabled === "boolean" ? { ok: true, enabled: raw.body.enabled } : SERVER;
+  };
+
+  /** A settings change: the server answers with a sentence whether or not it was accepted. */
+  async function save(token: string, path: string, fields: SettingsFields): Promise<SaveResult> {
+    const raw = await request(path, "POST", fields, token);
+    if (raw.kind === "network") return NETWORK;
+    if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+    if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+    const message = text(raw.body, "message");
+    if (raw.status !== 200 || !message) return SERVER;
+    return raw.body?.ok === true ? { ok: true, message } : { ok: false, reason: "refused", message: message.slice(0, MAX_REASON_CHARS) };
+  }
+
+  return {
+    async pair(code, deviceName) {
+      const raw = await request("/api/m/pair", "POST", { code, deviceName });
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 200 && raw.body?.ok === true) {
+        const token = text(raw.body, "token"), shop = text(raw.body, "shop"), deviceId = text(raw.body, "deviceId");
+        if (token && shop && deviceId) return { ok: true, token, shop, deviceId, deviceName: text(raw.body, "deviceName") ?? deviceName };
+      }
+      if (raw.status === 401) return { ok: false, reason: "invalid_code" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      return SERVER;
+    },
+    async ping(token) {
+      const raw = await request("/api/m/ping", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 200 && raw.body?.ok === true) {
+        const shop = text(raw.body, "shop"), deviceName = text(raw.body, "deviceName");
+        if (shop && deviceName) return { ok: true, shop, deviceName };
+      }
+      return raw.status === 401 ? { ok: false, reason: "unauthorized" } : SERVER;
+    },
+    async unlink(token) {
+      const raw = await request("/api/m/unlink", "POST", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      return raw.status === 200 || raw.status === 401 ? { ok: true } : SERVER; // 401: the server had already signed this phone out
+    },
+    async chats(token, filter, query) {
+      const raw = await request(`/api/m/chats?f=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status !== 200 || raw.body?.ok !== true || !Array.isArray(raw.body.chats)) return SERVER;
+      return { ok: true, filter: str(raw.body.filter, "all"), q: str(raw.body.q), totalUnread: num(raw.body.totalUnread), chats: rows(raw.body.chats, parseSummary) };
+    },
+    async chat(token, waId) {
+      const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 404) return { ok: false, reason: "not_found" };
+      const contact = raw.status === 200 && raw.body?.ok === true ? parseContact(raw.body.contact) : null;
+      if (!contact || !Array.isArray(raw.body?.messages)) return SERVER;
+      return { ok: true, contact, messages: rows(raw.body.messages, parseMessage) };
+    },
+    async pulse(token) {
+      const raw = await request("/api/m/pulse", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const marker = raw.status === 200 && raw.body?.ok === true ? text(raw.body, "marker") : null;
+      return marker ? { ok: true, marker } : SERVER;
+    },
+    async act(token, waId, action) {
+      const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/action`, "POST", action, token);
+      if (raw.kind === "network") return NETWORK; // for a send this is "not sure": the server may have got it
+      if (raw.status === 200) return raw.body?.ok === true ? { ok: true } : SERVER;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 404) return { ok: false, reason: "not_found" };
+      if (raw.status === 422) return { ok: false, reason: "refused", message: (text(raw.body, "error") ?? "That could not be done.").slice(0, MAX_REASON_CHARS) };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      return SERVER;
+    },
+    async home(token) {
+      const raw = await request("/api/m/home", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true ? raw.body : null;
+      if (!b) return SERVER;
+      return {
+        ok: true, status: str(b.status, "IDLE"), phone: orNull(b.phone), open: num(b.open), unread: num(b.unread), human: num(b.human), received: num(b.received),
+        aiReplies: num(b.aiReplies), agentReplies: num(b.agentReplies), carts: num(b.carts), recent: rows(b.recent, parseHomeChat),
+      };
+    },
+    async whatsapp(token) {
+      const raw = await request("/api/m/whatsapp", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true ? raw.body : null;
+      if (!b) return SERVER;
+      const failure = asObject(b.lastFailure);
+      return {
+        ok: true, status: str(b.status, "IDLE"), phone: orNull(b.phone), linked: flag(b.linked), error: orNull(b.error), lastConnectedAt: orNull(b.lastConnectedAt),
+        lastInboundAt: orNull(b.lastInboundAt), lastOutboundAt: orNull(b.lastOutboundAt), queued: num(b.queued), failed: num(b.failed), workerDown: flag(b.workerDown),
+        commandPending: flag(b.commandPending), disconnects: rows(b.disconnects, parseDisconnect),
+        lastFailure: failure && typeof failure.error === "string" ? { error: failure.error, at: str(failure.at) } : null,
+      };
+    },
+    async whatsappCommand(token, command) {
+      const raw = await request("/api/m/whatsapp/command", "POST", { intent: command }, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 200 && raw.body?.ok === true) return { ok: true };
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      return SERVER;
+    },
+    async orders(token, query) {
+      const days = query.days === null ? "all" : String(query.days);
+      const raw = await request(`/api/m/orders?q=${encodeURIComponent(query.q)}&days=${days}&status=${encodeURIComponent(query.status)}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true && Array.isArray(raw.body.orders) ? raw.body : null;
+      if (!b) return SERVER;
+      return {
+        ok: true, q: str(b.q), days: typeof b.days === "number" ? b.days : null, status: str(b.status, "all"), error: orNull(b.error), orders: rows(b.orders, parseOrder),
+        total: num(b.total), counts: counts(b.counts), capped: flag(b.capped),
+      };
+    },
+    async orderAction(token, intent, orderId) {
+      const raw = await request("/api/m/orders/action", "POST", { intent, orderId }, token);
+      if (raw.kind === "network") return NETWORK; // not sure: the server may have sent it
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      const message = text(raw.body, "message");
+      if (raw.status !== 200 || !message) return SERVER;
+      return raw.body?.ok === true ? { ok: true, message } : { ok: false, reason: "refused", message: message.slice(0, MAX_REASON_CHARS) };
+    },
+    async assistant(token) {
+      const raw = await request("/api/m/assistant", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true && asObject(raw.body.cfg) ? raw.body : null;
+      if (!b) return SERVER;
+      return { ok: true, version: num(b.version), storeName: str(b.storeName), cfg: parsePersona(b.cfg), versions: rows(b.versions, parseVersion) };
+    },
+    assistantSave: (token, fields) => save(token, "/api/m/assistant", fields),
+    async automations(token) {
+      const raw = await request("/api/m/automations", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true && Array.isArray(raw.body.rules) ? raw.body : null;
+      if (!b) return SERVER;
+      const audience = asObject(b.audience) ?? {};
+      const chat = asObject(b.chat) ?? {};
+      return {
+        ok: true, rules: rows(b.rules, parseRule), audience: { mode: str(audience.mode, "all"), numbersText: str(audience.numbersText), applyToChat: audience.applyToChat !== false },
+        chat: { welcome: str(chat.welcome), welcomeDefault: str(chat.welcomeDefault), detailsTemplate: str(chat.detailsTemplate), detailsDefault: str(chat.detailsDefault) }, logs: rows(b.logs, parseLog),
+      };
+    },
+    automationsAction: (token, fields) => save(token, "/api/m/automations", fields),
+    async playground(token, profile) {
+      const raw = await request(`/api/m/playground?p=${encodeURIComponent(profile)}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true && asObject(raw.body.profile) ? raw.body : null;
+      if (!b) return SERVER;
+      const p = asObject(b.profile) ?? {};
+      return {
+        ok: true, profiles: rows(b.profiles, parseProfile), profile: { id: str(p.id), name: str(p.name) }, scenarios: strings(b.scenarios),
+        messages: rows(b.messages, parsePlaygroundMessage), lastIntent: nullableStr(b.lastIntent), lastSource: nullableStr(b.lastSource), memory: str(b.memory), cart: rows(b.cart, parseCartLine),
+      };
+    },
+    async playgroundAct(token, fields) {
+      // the assistant can take a while to answer, so a send waits much longer than the other calls
+      const raw = await request("/api/m/playground", "POST", fields, token, PLAYGROUND_TIMEOUT_MS);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      if (raw.status !== 200 || typeof raw.body?.ok !== "boolean") return SERVER;
+      return raw.body.ok ? { ok: true } : { ok: false, reason: "refused" };
+    },
+    async reviews(token, days) {
+      const raw = await request(`/api/m/reviews?days=${days === null ? "all" : days}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const b = raw.status === 200 && raw.body?.ok === true && Array.isArray(raw.body.rows) ? raw.body : null;
+      if (!b) return SERVER;
+      const q = asObject(b.queue) ?? {};
+      const c = asObject(b.cfg) ?? {};
+      return {
+        ok: true, days: typeof b.days === "number" ? b.days : null, error: nullableStr(b.error), capped: flag(b.capped), storeName: str(b.storeName), connected: flag(b.connected), whatsappReady: flag(b.whatsappReady),
+        queue: { waiting: num(q.waiting), next: nullableStr(q.next), last: nullableStr(q.last) },
+        cfg: { autoEnabled: flag(c.autoEnabled), autoSince: nullableStr(c.autoSince), delayDays: num(c.delayDays), sendFromHour: num(c.sendFromHour), sendToHour: num(c.sendToHour), dailyCap: num(c.dailyCap), hasReviewLink: flag(c.hasReviewLink) },
+        rows: rows(b.rows, parseReviewRow), upcoming: rows(b.upcoming, parseUpcoming), batches: rows(b.batches, parseBatch),
+      };
+    },
+    reviewsStop: (token) => save(token, "/api/m/reviews", { intent: "stopQueue" }),
+    push: async (token) => pushStatus(await request("/api/m/push", "GET", undefined, token)),
+    pushSet: async (token, pushToken) => pushStatus(await request("/api/m/push", "POST", { token: pushToken }, token)),
+  };
+}
