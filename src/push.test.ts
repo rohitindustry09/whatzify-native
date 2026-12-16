@@ -85,8 +85,9 @@ test("what the server answers decides the result", async () => {
   assert.equal(await enablePush(setup(fake()), async () => { throw new Error("x"); }), "failed");
 });
 
-test("a tapped notification only ever opens the chats", () => {
+test("a tapped notification only ever opens the chats or the update notice", () => {
   assert.equal(screenFromData({ screen: "chats" }), "chats");
+  assert.equal(screenFromData({ screen: "update" }), "update");
   for (const other of [{ screen: "orders" }, { screen: "../x" }, {}, null, undefined, "chats", 5, []]) assert.equal(screenFromData(other), null);
 });
 

@@ -436,12 +436,24 @@ test("the profile reports a missing chat, a signed out phone and a server fault"
 });
 
 test("the release check asks the server which build is newest and keeps only well-formed entries", async () => {
-  const good = { version: "1.2.0", url: "https://expo.dev/builds/abc", notes: "Faster chats" };
-  const { api, calls } = apiWith(() => json(200, { ok: true, release: { android: good, ios: { version: "x", url: "http://insecure.example/a" } } }));
+  const good = { version: "1.2.0", notes: "Faster chats", sizeBytes: 78506713 };
+  const { api, calls } = apiWith(() => json(200, { ok: true, release: { android: good, ios: { version: "latest", notes: "x" } } }));
   const result = await api.release("wzm_x");
   assert.deepEqual(result, { ok: true, release: { android: good, ios: null } });
   assert.equal(calls[0]?.url, `${BASE}/api/m/app-release`);
   assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_x");
+});
+
+test("a release entry with a missing or odd size and notes is still usable, and one with no version is dropped", async () => {
+  const { api } = apiWith(() => json(200, { ok: true, release: { android: { version: "1.2.0", sizeBytes: -5, notes: 7 }, ios: { notes: "x" } } }));
+  assert.deepEqual(await api.release("t"), { ok: true, release: { android: { version: "1.2.0", notes: "", sizeBytes: null }, ios: null } });
+});
+
+test("the download target is the server's own download page with the phone's token, never a third party", () => {
+  const { api } = apiWith(() => json(200, {}));
+  const target = api.downloadTarget("wzm_x");
+  assert.equal(target.url, `${BASE}/api/m/app-download`);
+  assert.equal(target.headers.Authorization, "Bearer wzm_x");
 });
 
 test("a server without the release page yet means no news, not an error", async () => {

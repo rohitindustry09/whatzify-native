@@ -2,7 +2,7 @@
  * The phone's calls to the Whatzify server. Every call returns a result and never throws, so a screen can always show
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
-import type { ReleaseInfo } from "./appVersion";
+import { isPlainVersion, type ReleaseInfo } from "./appVersion";
 export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
 export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
 
@@ -124,6 +124,8 @@ export type ReleaseResult = { ok: true; release: { android: ReleaseInfo | null; 
 
 export type Api = {
   release: (token: string) => Promise<ReleaseResult>;
+  /** Where to download the newest APK from, and the login to send with it. Always this server, never a third party. */
+  downloadTarget: (token: string) => { url: string; headers: Record<string, string> };
   pair: (code: string, deviceName: string) => Promise<PairResult>;
   ping: (token: string) => Promise<PingResult>;
   unlink: (token: string) => Promise<UnlinkResult>;
@@ -183,12 +185,14 @@ const text = (body: Record<string, unknown> | null, key: string): string | null 
 // What the server sends is checked before the app trusts it: a missing or wrong-typed field gets a harmless default.
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 
-/** One platform's release entry from the server, or null when it is missing or has no https link. */
+/** One platform's release entry from the server, or null when it has no clean version. A missing or odd size and notes are harmless. */
 function parseRelease(value: unknown): ReleaseInfo | null {
   const o = asObject(value);
   if (!o) return null;
-  const version = str(o.version), url = str(o.url);
-  return version && url.startsWith("https://") ? { version, url, notes: str(o.notes) } : null;
+  const version = str(o.version);
+  if (!isPlainVersion(version)) return null;
+  const size = o.sizeBytes;
+  return { version, notes: str(o.notes), sizeBytes: typeof size === "number" && Number.isInteger(size) && size > 0 ? size : null };
 }
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const flag = (v: unknown): boolean => v === true;
@@ -425,6 +429,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       }
       return raw.status === 401 ? { ok: false, reason: "unauthorized" } : SERVER;
     },
+    downloadTarget: (token) => ({ url: `${base}/api/m/app-download`, headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.android.package-archive" } }),
     async release(token) {
       const raw = await request("/api/m/app-release", "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;

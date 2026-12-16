@@ -41,10 +41,11 @@ const looksLikeMissingFirebase = (error: unknown): boolean => error instanceof E
 /** The sentence to show for a result, or null when it worked. */
 export const pushNotice = (result: EnablePushResult): string | null => (result === "on" ? null : NOTICE[result]);
 
-/** Which page a tapped notification opens. Only the chats: anything else in the notification's data is ignored. */
-export function screenFromData(data: unknown): "chats" | null {
+/** Which page a tapped notification opens: the chats, or the update notice on Home. Anything else in the notification's data is ignored. */
+export function screenFromData(data: unknown): "chats" | "update" | null {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-  return (data as Record<string, unknown>).screen === "chats" ? "chats" : null;
+  const screen = (data as Record<string, unknown>).screen;
+  return screen === "chats" || screen === "update" ? screen : null;
 }
 
 type Delivered = { ok: true } | { ok: false; reason?: string };

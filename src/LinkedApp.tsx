@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import type { Api } from "./api";
 import { screenFromData } from "./push";
+import { requestUpdateCheck } from "./updateMemory";
 import { ChatListScreen, type ListView } from "./screens/ChatListScreen";
 import { ChatScreen } from "./screens/ChatScreen";
 import { AssistantScreen } from "./screens/AssistantScreen";
@@ -50,18 +51,22 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   useEffect(() => {
     // Tapping a notification opens the chats, whether the app was running or was started by the tap.
     const open = (data: unknown) => {
-      if (screenFromData(data) !== "chats") return;
+      const screen = screenFromData(data);
+      if (screen === null) return;
       setView({ name: "tab" });
       setMore(null);
-      setTab("chats");
+      setTab(screen === "update" ? "home" : "chats"); // the update notice lives at the top of Home
+      if (screen === "update") requestUpdateCheck();
     };
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => open(response.notification.request.content.data));
+    // One that arrives while the app is open does not have to be tapped: the app looks for the new version at once.
+    const arrived = Notifications.addNotificationReceivedListener((notification) => { if (screenFromData(notification.request.content.data) === "update") requestUpdateCheck(); });
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (!response) return;
       open(response.notification.request.content.data);
       Notifications.clearLastNotificationResponse(); // so the same tap is not replayed the next time this screen starts
     }).catch(() => undefined);
-    return () => subscription.remove();
+    return () => { subscription.remove(); arrived.remove(); };
   }, []);
 
   useEffect(() => {

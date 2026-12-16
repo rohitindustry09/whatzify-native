@@ -4,6 +4,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Api } from "../src/api";
 import { LinkedApp } from "../src/LinkedApp";
 import { DialogHost } from "../src/ui/Dialog";
+import { apkIo } from "../src/apkIo";
+import { fakeApkIo } from "./fakeApkIo";
 import { LockGate } from "../src/LockGate";
 import { createLockSettings } from "../src/lock";
 import { AssistantScreen } from "../src/screens/AssistantScreen";
@@ -68,6 +70,8 @@ function useScreens(api: Api): Record<string, Screen> {
 const fromHash = (): string => (typeof window === "undefined" ? "" : window.location.hash.replace(/^#\/?/, ""));
 const screenName = (hash: string): string => hash.split("?")[0] ?? "";
 const isSlow = (hash: string): boolean => hash.split("?")[1] === "slow";
+
+apkIo.current = fakeApkIo; // the browser has no installer, so the preview uses a pretend one
 
 export default function PreviewApp() {
   const [hash, setHash] = useState(fromHash());
