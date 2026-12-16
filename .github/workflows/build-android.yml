@@ -39,12 +39,18 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu computers already have the Android SDK ($ANDROID_HOME). Only the licenses need accepting so Gradle can fetch
+      # any missing part. (The separate "setup-android" action tried to install an old "tools" package and failed.)
+      - name: Accept the Android SDK licenses
+        run: |
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
 
       - name: Install the app's packages
         run: npm ci
