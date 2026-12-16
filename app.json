@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whatzify",
     "slug": "whatzify-native",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -46,6 +46,12 @@
         "projectId": "2b2d53b4-af7f-4bed-8e65-a0f668530144"
       }
     },
-    "owner": "ryul_ez"
+    "owner": "ryul_ez",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2b2d53b4-af7f-4bed-8e65-a0f668530144"
+    }
   }
 }

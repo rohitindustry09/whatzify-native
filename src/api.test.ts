@@ -434,3 +434,25 @@ test("the profile reports a missing chat, a signed out phone and a server fault"
   assert.deepEqual(await apiWith(() => json(500, {})).api.shopper("t", "1"), { ok: false, reason: "server" });
   assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.shopper("t", "1"), { ok: false, reason: "server" });
 });
+
+test("the release check asks the server which build is newest and keeps only well-formed entries", async () => {
+  const good = { version: "1.2.0", url: "https://expo.dev/builds/abc", notes: "Faster chats" };
+  const { api, calls } = apiWith(() => json(200, { ok: true, release: { android: good, ios: { version: "x", url: "http://insecure.example/a" } } }));
+  const result = await api.release("wzm_x");
+  assert.deepEqual(result, { ok: true, release: { android: good, ios: null } });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/app-release`);
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_x");
+});
+
+test("a server without the release page yet means no news, not an error", async () => {
+  const { api } = apiWith(() => json(404, { error: "not found" }));
+  assert.deepEqual(await api.release("wzm_x"), { ok: true, release: { android: null, ios: null } });
+});
+
+test("the release check reports a signed-out phone, an offline phone and a broken server", async () => {
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.release("t"), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => json(500, {})).api.release("t"), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.release("t"), { ok: false, reason: "server" });
+  const offline = apiWith(() => { throw new TypeError("network"); });
+  assert.deepEqual(await offline.api.release("t"), { ok: false, reason: "network" });
+});

@@ -2,6 +2,7 @@
  * The phone's calls to the Whatzify server. Every call returns a result and never throws, so a screen can always show
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
+import type { ReleaseInfo } from "./appVersion";
 export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
 export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
 
@@ -118,7 +119,11 @@ export type ActResult = { ok: true } | Failure | { ok: false; reason: "not_found
 
 export type PushStatusResult = { ok: true; enabled: boolean } | Failure;
 
+/** The newest build of this app the server knows about, per platform. null means nothing newer is published. */
+export type ReleaseResult = { ok: true; release: { android: ReleaseInfo | null; ios: ReleaseInfo | null } } | Failure;
+
 export type Api = {
+  release: (token: string) => Promise<ReleaseResult>;
   pair: (code: string, deviceName: string) => Promise<PairResult>;
   ping: (token: string) => Promise<PingResult>;
   unlink: (token: string) => Promise<UnlinkResult>;
@@ -177,6 +182,14 @@ const text = (body: Record<string, unknown> | null, key: string): string | null 
 
 // What the server sends is checked before the app trusts it: a missing or wrong-typed field gets a harmless default.
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+
+/** One platform's release entry from the server, or null when it is missing or has no https link. */
+function parseRelease(value: unknown): ReleaseInfo | null {
+  const o = asObject(value);
+  if (!o) return null;
+  const version = str(o.version), url = str(o.url);
+  return version && url.startsWith("https://") ? { version, url, notes: str(o.notes) } : null;
+}
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const flag = (v: unknown): boolean => v === true;
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -411,6 +424,15 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
         if (shop && deviceName) return { ok: true, shop, deviceName };
       }
       return raw.status === 401 ? { ok: false, reason: "unauthorized" } : SERVER;
+    },
+    async release(token) {
+      const raw = await request("/api/m/app-release", "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 404) return { ok: true, release: { android: null, ios: null } }; // an older server without this page: no news
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      const release = asObject(raw.body?.release);
+      if (raw.status !== 200 || raw.body?.ok !== true || !release) return SERVER;
+      return { ok: true, release: { android: parseRelease(release.android), ios: parseRelease(release.ios) } };
     },
     async unlink(token) {
       const raw = await request("/api/m/unlink", "POST", undefined, token);

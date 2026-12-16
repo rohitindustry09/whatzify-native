@@ -104,6 +104,7 @@ const PLAYGROUND: PlaygroundData = {
 export const fakeApi: Api = {
   pair: async () => ({ ok: true, token: "preview", shop: fakeSession.shop, deviceId: "preview", deviceName: "Rohit" }),
   ping: async () => ({ ok: true, shop: fakeSession.shop, deviceName: "Rohit" }),
+  release: async () => ({ ok: true, release: { android: { version: "9.9.9", url: "https://expo.dev/accounts/ryul_ez/projects/whatzify-native/builds", notes: "Sample update notes: faster chats and a new look." }, ios: null } }),
   unlink: async () => ({ ok: true }),
   chats: (_t, filter) => ok({ filter, q: "", totalUnread: 6, chats: filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS }),
   chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES }),

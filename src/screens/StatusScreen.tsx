@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { Banner, Button, Card, CardTitle, SwitchRow, Text, color, space, dialog } from "../ui";
 import type { Api } from "../api";
 import { useLock } from "../LockGate";
+import { installedVersion } from "../useAppUpdate";
 import { enablePush, pushNotice } from "../push";
 import { currentPushSetup } from "../pushSetup";
 import { pairMessage } from "../messages";
@@ -125,6 +126,10 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
             <View>
               <Text variant="bodySm" tone="subdued">Store</Text>
               <Text variant="bodyMd" weight="medium">{session.shop}</Text>
+            </View>
+            <View>
+              <Text variant="bodySm" tone="subdued">App version</Text>
+              <Text variant="bodyMd" weight="medium">{installedVersion()}</Text>
             </View>
             <View>
               <Text variant="bodySm" tone="subdued">This phone</Text>
