@@ -63,6 +63,21 @@ test("a phone that cannot get an address (emulator, no Google services) is repor
   assert.equal(await enablePush(setup(permissionFails), accepted), "unavailable");
 });
 
+test("a build without the Google push key says so, instead of blaming the phone", async () => {
+  for (const message of [
+    "Fetching the token failed: Default FirebaseApp is not initialized in this process com.ryul_ez.whatzifynative. Make sure to call FirebaseApp.initializeApp(Context) first.",
+    "Make sure to complete the guide at https://docs.expo.dev/push-notifications/fcm-credentials/",
+    "FCM service not available: missing google-services.json",
+  ]) {
+    const n = fake({ getExpoPushTokenAsync: async () => { throw new Error(message); } });
+    assert.equal(await enablePush(setup(n), accepted), "no_firebase", message);
+  }
+  const other = fake({ getExpoPushTokenAsync: async () => { throw new Error("SERVICE_NOT_AVAILABLE"); } });
+  assert.equal(await enablePush(setup(other), accepted), "unavailable");
+  const notAnError = fake({ getExpoPushTokenAsync: async () => { throw "boom"; } });
+  assert.equal(await enablePush(setup(notAnError), accepted), "unavailable");
+});
+
 test("what the server answers decides the result", async () => {
   assert.equal(await enablePush(setup(fake()), async () => ({ ok: false, reason: "unauthorized" })), "unauthorized");
   assert.equal(await enablePush(setup(fake()), async () => ({ ok: false, reason: "network" })), "offline");
@@ -77,5 +92,11 @@ test("a tapped notification only ever opens the chats", () => {
 
 test("every result has a plain sentence for the owner, and success has none", () => {
   assert.equal(pushNotice("on"), null);
-  for (const r of ["denied", "blocked", "not_set_up", "unavailable", "offline", "failed", "unauthorized"] as const) assert.ok((pushNotice(r) ?? "").length > 10, r);
+  for (const r of ["denied", "blocked", "not_set_up", "no_firebase", "unavailable", "offline", "failed", "unauthorized"] as const) assert.ok((pushNotice(r) ?? "").length > 10, r);
+});
+
+test("the missing-key sentence tells the owner what to do next", () => {
+  const sentence = pushNotice("no_firebase") ?? "";
+  assert.match(sentence, /google-services\.json/);
+  assert.match(sentence, /build/i);
 });
