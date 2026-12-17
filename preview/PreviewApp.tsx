@@ -6,6 +6,8 @@ import { LinkedApp } from "../src/LinkedApp";
 import { DialogHost } from "../src/ui/Dialog";
 import { apkIo } from "../src/apkIo";
 import { fakeApkIo } from "./fakeApkIo";
+import { fakePhotoCache } from "./fakePhotoCache";
+import { photoCache } from "../src/photoCache";
 import { LockGate } from "../src/LockGate";
 import { createLockSettings } from "../src/lock";
 import { AssistantScreen } from "../src/screens/AssistantScreen";
@@ -72,6 +74,7 @@ const screenName = (hash: string): string => hash.split("?")[0] ?? "";
 const isSlow = (hash: string): boolean => hash.split("?")[1] === "slow";
 
 apkIo.current = fakeApkIo; // the browser has no installer, so the preview uses a pretend one
+photoCache.current = fakePhotoCache; // and no phone folder to keep photos in
 
 export default function PreviewApp() {
   const [hash, setHash] = useState(fromHash());

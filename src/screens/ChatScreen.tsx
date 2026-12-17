@@ -6,6 +6,7 @@ import { KeyboardLift } from "../KeyboardLift";
 import type { Api, ChatContact, ChatMessage, PhoneAction } from "../api";
 import { actionNotice, canSend, menuFor, type MenuItem } from "../chatActions";
 import { modeLabel, stampOf } from "../chatFormat";
+import { captionOf } from "../mediaFormat";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
 import { ChatSkeleton } from "../ui/skeletons";
@@ -13,6 +14,7 @@ import { usePulse } from "../usePulse";
 import { ActionSheet } from "./ActionSheet";
 import { Composer, type ComposerMode } from "./Composer";
 import { DetailsSheet } from "./DetailsSheet";
+import { MediaBubble } from "./MediaBubble";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
@@ -178,7 +180,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
           inverted // offset 0 is the newest message, so opening a chat lands on it, and a new message appears at the bottom
           data={thread}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <Bubble message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} />}
+          renderItem={({ item }) => <Bubble message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} mediaUrl={api.mediaUrl} />}
           contentContainerStyle={styles.thread}
           keyboardShouldPersistTaps="handled"
         />
@@ -225,8 +227,11 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   );
 }
 
-function Bubble({ message, canResend, onResend }: { message: ChatMessage; canResend: boolean; onResend: () => void }) {
+function Bubble({ message, canResend, onResend, mediaUrl }: { message: ChatMessage; canResend: boolean; onResend: () => void; mediaUrl: (path: string) => string }) {
   const mine = message.role !== "user";
+  const media = message.media;
+  // With a real file shown, the "[Customer sent an image]" placeholder is dropped and only what the customer typed stays.
+  const text = media ? captionOf(message.body) : message.body;
   const note = message.role === "note";
   const failed = message.status === "failed";
   const titles = message.cards.map((c) => (typeof c === "object" && c !== null && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "Product"));
@@ -235,7 +240,8 @@ function Bubble({ message, canResend, onResend }: { message: ChatMessage; canRes
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
       <View style={[styles.bubble, { backgroundColor: back }, mine ? styles.cornerMine : styles.cornerTheirs, !mine && styles.bubbleTheirs]}>
         {mine ? <Text variant="bodyXs" weight="semibold" tone="subdued">{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
-        <RichText variant="bodyMd" selectable>{message.body}</RichText>
+        {media ? <MediaBubble media={media} url={mediaUrl(media.url)} /> : null}
+        {text ? <RichText variant="bodyMd" selectable>{text}</RichText> : null}
         {titles.map((t, i) => (
           <View key={`${i}-${t}`} style={styles.productCard}>
             <Icon name="package" size={16} tint={color.icon} />

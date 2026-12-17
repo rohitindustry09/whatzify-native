@@ -9,6 +9,7 @@ import { API_BASE } from "./src/config";
 import { LinkedApp } from "./src/LinkedApp";
 import { LockGate } from "./src/LockGate";
 import { createLockSettings } from "./src/lock";
+import { photoCache } from "./src/photoCache";
 import { PairScreen } from "./src/screens/PairScreen";
 import { createSessionStore, type Session } from "./src/session";
 import { colors } from "./src/theme";
@@ -37,12 +38,14 @@ export default function App() {
   }, [store]);
 
   const onSignedOut = useCallback((notice: string) => {
-    void store.clear().finally(() => setPhase({ name: "pair", notice }));
+    // The photos kept for this phone go with the link: nobody who picks it up next finds a customer's picture on it.
+    void Promise.all([store.clear(), photoCache.current.clear()]).finally(() => setPhase({ name: "pair", notice }));
   }, [store]);
 
   const onUnlink = useCallback(async (session: Session) => {
     const confirmed = (await api.unlink(session.token)).ok;
     await store.clear(); // whatever the server said, this phone forgets the token
+    await photoCache.current.clear(); // and the customers' photos it kept
     setPhase({ name: "pair" });
     return confirmed;
   }, [api, store]);

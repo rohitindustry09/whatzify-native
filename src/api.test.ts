@@ -468,3 +468,27 @@ test("the release check reports a signed-out phone, an offline phone and a broke
   const offline = apiWith(() => { throw new TypeError("network"); });
   assert.deepEqual(await offline.api.release("t"), { ok: false, reason: "network" });
 });
+
+const SIGNED = "/media/ck1abc?e=1766000000&s=" + "a".repeat(64);
+
+test("a message with a customer's photo or file carries its details, and a damaged one is just a plain message", async () => {
+  const contact = { waId: "1", name: "Asha", aiMode: "ai", status: "open", archived: false, pinned: false, blocked: false, optedOut: false, tags: [], notes: "", reason: "", since: "2026-12-01T00:00:00.000Z", phone: "1" };
+  const media = { id: "m1", kind: "image", mime: "image/jpeg", name: null, size: 1234, url: SIGNED };
+  const row = (id: string, m?: unknown) => ({ id, role: "user", body: "[Customer sent an image]", status: "sent", source: "customer", createdAt: "2026-12-15T10:00:00.000Z", cards: [], ...(m === undefined ? {} : { media: m }) });
+  const body = { ok: true, contact, messages: [row("a", media), row("b", { ...media, id: 5 }), row("c", { ...media, kind: "sticker" }), row("d", { ...media, size: 0, note: "too_large", url: "" }), row("e"), row("f", "oops")] };
+  const result = await apiWith(() => json(200, body)).api.chat("t", "1");
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  const byId = (id: string) => result.messages.find((m) => m.id === id);
+  assert.deepEqual(byId("a")?.media, media);
+  for (const id of ["b", "c", "e", "f"]) assert.equal(byId(id)?.media, undefined, id);
+  assert.equal(byId("d")?.media?.note, "too_large");
+  assert.equal(result.messages.length, 6); // a damaged file never drops the message itself
+});
+
+test("a file link is only ever opened on this server", () => {
+  const { api } = apiWith(() => json(200, {}));
+  assert.equal(api.mediaUrl(SIGNED), `${BASE}${SIGNED}`);
+  assert.equal(api.mediaUrl("/media/ck1abc"), `${BASE}/media/ck1abc`);
+  for (const bad of ["", "https://evil.example/x.png", "//evil.example/media/x", "/api/m/unlink", "/media/../api/m/unlink", "/media/a/b", "data:image/png;base64,AAAA", "/media/x?e=1&s=zz"]) assert.equal(api.mediaUrl(bad), "", bad);
+});

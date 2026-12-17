@@ -20,7 +20,9 @@ export type ChatContact = {
   waId: string; name: string; aiMode: string; status: string; archived: boolean; pinned: boolean; blocked: boolean; optedOut: boolean;
   tags: string[]; notes: string; reason: string; since: string; phone: string; unread: number;
 };
-export type ChatMessage = { id: string; role: string; body: string; status: string; source: string; createdAt: string; cards: unknown[]; error?: string };
+/** A photo, video, voice note or file the customer sent. url is a path on this server (empty when it could not be saved). */
+export type ChatMedia = { id: string; kind: "image" | "video" | "audio" | "document"; mime: string; name: string | null; size: number; note?: "too_large" | "failed"; url: string };
+export type ChatMessage = { id: string; role: string; body: string; status: string; source: string; createdAt: string; cards: unknown[]; error?: string; media?: ChatMedia };
 export type ChatResult = { ok: true; contact: ChatContact; messages: ChatMessage[] } | Failure | { ok: false; reason: "not_found" };
 
 /** What the store and the assistant know about one customer: their interests and needs, their cart, and their Shopify orders. */
@@ -126,6 +128,8 @@ export type Api = {
   release: (token: string) => Promise<ReleaseResult>;
   /** Where to download the newest APK from, and the login to send with it. Always this server, never a third party. */
   downloadTarget: (token: string) => { url: string; headers: Record<string, string> };
+  /** The full address of a customer's file, or "" when the path is not one this server hands out. The link itself carries the permission. */
+  mediaUrl: (path: string) => string;
   pair: (code: string, deviceName: string) => Promise<PairResult>;
   ping: (token: string) => Promise<PingResult>;
   unlink: (token: string) => Promise<UnlinkResult>;
@@ -208,14 +212,30 @@ const parseSummary = (v: unknown): ChatSummary | null => {
   };
 };
 
+const MEDIA_KINDS = ["image", "video", "audio", "document"];
+// Only a signed link to a saved file on this server: no other host, no folder tricks, no other page.
+const MEDIA_PATH = /^\/media\/[A-Za-z0-9_-]{1,64}(\?e=\d{1,12}&s=[0-9a-f]{64})?$/;
+
+const parseMedia = (v: unknown): ChatMedia | undefined => {
+  const o = asObject(v);
+  if (!o) return undefined;
+  const id = str(o.id);
+  const kind = str(o.kind);
+  const mime = str(o.mime);
+  if (!id || !mime || !MEDIA_KINDS.includes(kind)) return undefined;
+  const note = o.note === "too_large" || o.note === "failed" ? o.note : undefined;
+  return { id, kind: kind as ChatMedia["kind"], mime, name: str(o.name) || null, size: Math.max(0, num(o.size)), ...(note ? { note } : {}), url: str(o.url) };
+};
+
 const parseMessage = (v: unknown): ChatMessage | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
   if (!o || !id || typeof o.body !== "string") return null;
   const error = str(o.error);
+  const media = parseMedia(o.media);
   return {
     id, role: str(o.role, "user"), body: o.body, status: str(o.status, "sent"), source: str(o.source), createdAt: str(o.createdAt),
-    cards: Array.isArray(o.cards) ? o.cards : [], ...(error ? { error } : {}),
+    cards: Array.isArray(o.cards) ? o.cards : [], ...(error ? { error } : {}), ...(media ? { media } : {}),
   };
 };
 
@@ -429,6 +449,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       }
       return raw.status === 401 ? { ok: false, reason: "unauthorized" } : SERVER;
     },
+    mediaUrl: (path) => (MEDIA_PATH.test(path) ? `${base}${path}` : ""),
     downloadTarget: (token) => ({ url: `${base}/api/m/app-download`, headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.android.package-archive" } }),
     async release(token) {
       const raw = await request("/api/m/app-release", "GET", undefined, token);

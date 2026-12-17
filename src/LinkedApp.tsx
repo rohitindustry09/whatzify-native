@@ -17,6 +17,7 @@ import { StatusScreen } from "./screens/StatusScreen";
 import { TabBar, type Tab } from "./screens/TabBar";
 import { WhatsappScreen } from "./screens/WhatsappScreen";
 import type { Session } from "./session";
+import { photoCache } from "./photoCache";
 import { closeCache, openCache } from "./screenCache";
 import { color } from "./ui";
 import { SlideStage } from "./ui/SlideStage";
@@ -42,6 +43,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   const [listView, setListView] = useState<ListView>({ filter: "all", typed: "" }); // kept here so coming back from a chat finds the list as it was
 
   useEffect(() => { openCache(); return closeCache; }, []); // what pages last showed is kept only while this phone stays linked
+  useEffect(() => { void photoCache.current.prune(); }, []); // saved photos older than a month, or past the size limit, are removed each time the app opens
 
   useEffect(() => {
     // While the app is open an alert still shows as a banner (no sound), so one that arrives on another page is not missed.

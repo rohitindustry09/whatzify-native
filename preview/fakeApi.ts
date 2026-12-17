@@ -23,6 +23,9 @@ const CONTACT: ChatContact = {
   reason: "Asked for a custom size", since: ago(9000), phone: "+91 98111 22334", unread: 2,
 };
 
+// A drawn sample "photo", so the preview needs no network.
+const PHOTO = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b04a"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs><rect width="440" height="440" fill="url(#g)"/><circle cx="220" cy="190" r="86" fill="#f5d48a" opacity=".9"/><rect x="150" y="270" width="140" height="60" rx="14" fill="#f5d48a" opacity=".9"/></svg>');
+
 const MESSAGES: ChatMessage[] = [
   { id: "m1", role: "user", body: "Hi, do you have the Brass Lord Ganesha statue?", status: "read", source: "customer", createdAt: ago(60), cards: [] },
   { id: "m2", role: "assistant", body: "Welcome back, Asha! 👋\n\nHere are the details for *Brass Lord Ganesha on Swing*\n\n• *Price:* ₹2,940\n• *Stock:* In stock\n• _Weight:_ 1300 g\n• ~Old price~ ₹3,400\n\n*Product Link:* https://www.thebrasstown.com/products/brass_lord_ganesha", status: "read", source: "ai", createdAt: ago(59), cards: [{ title: "Brass Lord Ganesha on Swing" }] },
@@ -31,6 +34,10 @@ const MESSAGES: ChatMessage[] = [
   { id: "m5", role: "assistant", body: "I am checking this with our team and will come back to you shortly.", status: "delivered", source: "agent", createdAt: ago(30), cards: [] },
   { id: "m6", role: "assistant", body: "Here is the checkout link for your order.", status: "failed", source: "agent", createdAt: ago(20), cards: [], error: "Number not on WhatsApp" },
   { id: "m7", role: "user", body: "Thank you, I will wait.", status: "read", source: "customer", createdAt: ago(4), cards: [] },
+  { id: "m8", role: "user", body: "[Customer sent an image] Is this the 6 inch one?", status: "read", source: "customer", createdAt: ago(3), cards: [], media: { id: "x1", kind: "image", mime: "image/jpeg", name: null, size: 184_320, url: PHOTO } },
+  { id: "m9", role: "user", body: "[Customer sent a document]", status: "read", source: "customer", createdAt: ago(3), cards: [], media: { id: "x2", kind: "document", mime: "application/pdf", name: "Wedding gift quote.pdf", size: 2_411_724, url: "https://preview.invalid/x.pdf" } },
+  { id: "m10", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3", kind: "audio", mime: "audio/ogg", name: null, size: 41_000, url: "https://preview.invalid/x.ogg" } },
+  { id: "m11", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x4", kind: "video", mime: "video/mp4", name: null, size: 0, note: "too_large", url: "" } },
 ];
 
 const ORDERS: OrderRow[] = [
@@ -105,6 +112,7 @@ export const fakeApi: Api = {
   pair: async () => ({ ok: true, token: "preview", shop: fakeSession.shop, deviceId: "preview", deviceName: "Rohit" }),
   ping: async () => ({ ok: true, shop: fakeSession.shop, deviceName: "Rohit" }),
   release: async () => ({ ok: true, release: { android: { version: "9.9.9", notes: "Sample update notes: faster chats and a new look.", sizeBytes: 78506713 }, ios: null } }),
+  mediaUrl: (path) => path,
   downloadTarget: () => ({ url: "https://preview.invalid/api/m/app-download", headers: { Authorization: "Bearer preview" } }),
   unlink: async () => ({ ok: true }),
   chats: (_t, filter) => ok({ filter, q: "", totalUnread: 6, chats: filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS }),
