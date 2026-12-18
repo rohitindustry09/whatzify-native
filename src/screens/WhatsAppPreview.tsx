@@ -6,8 +6,8 @@ const CHAT_BACKDROP = "#EFEAE2"; // WhatsApp's chat wallpaper tint
 const SAMPLE_TIME = "10:42 am";
 
 /** How a message will look in the customer's WhatsApp, drawn under the box where you write it. Updates as you type. */
-export function WhatsAppPreview({ template, fallback, store }: { template: string; fallback?: string; store: string }) {
-  const filled = previewText(template.trim() ? template : fallback ?? "", store);
+export function WhatsAppPreview({ template, fallback, store, extra }: { template: string; fallback?: string; store: string; extra?: Record<string, string> }) {
+  const filled = previewText(template.trim() ? template : fallback ?? "", store, extra);
   return (
     <View style={styles.wrap} accessibilityLabel="Preview of the message as it appears in WhatsApp">
       <Text variant="bodySm" weight="semibold" tone="subdued">Preview, as it appears in WhatsApp</Text>

@@ -6,7 +6,7 @@ import type { Api, AutomationCart, AutomationLog, AutomationRule, AutomationsDat
 import { DELAY_UNITS, checkReminders, hourText, rowsFromMinutes, type DelayUnit, type ReminderRow } from "../cartTimes";
 import { pairMessage } from "../messages";
 import { saveNotice, shortWhen } from "../pageFormat";
-import { storeNameOf } from "../templatePreview";
+import { CART_SAMPLE, storeNameOf } from "../templatePreview";
 import { WhatsAppPreview } from "./WhatsAppPreview";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
@@ -153,7 +153,7 @@ function CartCard({ cart, store, busy, onSave }: { cart: AutomationCart; store: 
       <View style={styles.rule} />
       <View style={styles.cardBody}>
         <TextField label="Wording" value={template} onChangeText={setTemplate} rows={7} maxLength={1000} helpText={`You can use: ${cart.vars.map((v) => `{{${v}}}`).join("  ")}`} accessibilityLabel="Cart reminder wording" />
-        <WhatsAppPreview template={template} fallback={cart.defaultTemplate} store={store} />
+        <WhatsAppPreview template={template} fallback={cart.defaultTemplate} store={store} extra={CART_SAMPLE} />
         {problem ? <Notice text={problem} tone="warn" /> : null}
         <View style={styles.row}>
           <View style={styles.flex}><Button fullWidth disabled={busy} onPress={() => setTemplate(cart.defaultTemplate)}>Built-in wording</Button></View>

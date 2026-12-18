@@ -6,8 +6,8 @@
 export const SAMPLE_VARS: Record<string, string> = {
   name: "Asha",
   order: "#1001",
-  items: "Brass Diya x2, Brass Bell x1",
-  item_list: "• Brass Diya x2\n• Brass Bell x1",
+  items: "Brass Diya × 2, Brass Bell",
+  item_list: "• Brass Diya × 2\n• Brass Bell × 1",
   total: "₹1,419",
   payment: "Cash on delivery",
   tracking: "Delhivery DL123456\nhttps://track.example/DL123456",
@@ -32,9 +32,14 @@ export const SAMPLE_VARS: Record<string, string> = {
   material: "Brass",
 };
 
-/** The wording with its {{placeholders}} filled by the samples and the store's own name. Unknown placeholders vanish, like on the server. */
-export function previewText(template: string, store: string): string {
-  const values: Record<string, string> = { ...SAMPLE_VARS, store };
+/** A cart reminder lists each product with its own page link under it (the real message does this for every product on the store's site). */
+export const CART_SAMPLE: Record<string, string> = {
+  item_list: "• Brass Diya × 2\n  https://your-store.com/products/brass-diya\n• Brass Bell × 1\n  https://your-store.com/products/brass-bell",
+};
+
+/** The wording with its {{placeholders}} filled by the samples (`extra` are details only this kind of message has) and the store's own name. Unknown placeholders vanish, like on the server. */
+export function previewText(template: string, store: string, extra: Record<string, string> = {}): string {
+  const values: Record<string, string> = { ...SAMPLE_VARS, ...extra, store };
   return template
     .replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, key: string) => {
       const name = key.toLowerCase();

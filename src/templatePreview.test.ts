@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SAMPLE_VARS, previewText, storeNameOf } from "./templatePreview";
+import { CART_SAMPLE, SAMPLE_VARS, previewText, storeNameOf } from "./templatePreview";
 
 // Every placeholder the server's order messages, cart reminders and product-details message can use.
 const ORDER_VARS = ["name", "order", "items", "item_list", "total", "payment", "store", "tracking", "status_link", "ship_name", "address", "phone"];
@@ -53,4 +53,20 @@ test("the store's name is read from its Shopify address", () => {
   assert.equal(storeNameOf("my-shop.myshopify.com"), "my-shop");
   assert.equal(storeNameOf("example.com"), "example.com");
   assert.equal(storeNameOf(""), "your store");
+});
+
+test("the cart reminder's sample items each carry their own product link, like the real message", () => {
+  assert.equal(CART_SAMPLE.item_list, "• Brass Diya × 2\n  https://your-store.com/products/brass-diya\n• Brass Bell × 1\n  https://your-store.com/products/brass-bell");
+  assert.equal(previewText("{{item_list}}", "S", CART_SAMPLE), CART_SAMPLE.item_list);
+});
+
+test("a message's own sample details win over the shared ones, and the store name still wins over both", () => {
+  assert.equal(previewText("{{item_list}} / {{name}}", "S", { item_list: "ONE" }), "ONE / Asha");
+  assert.equal(previewText("{{store}}", "Real", { store: "Fake" }), "Real");
+});
+
+test("without cart details, an order message's items have no links", () => {
+  assert.doesNotMatch(previewText("{{item_list}}", "S"), /https?:/);
+  assert.match(previewText("{{item_list}}", "S"), /^• Brass Diya × 2\n• Brass Bell × 1$/);
+  assert.equal(previewText("{{items}}", "S"), "Brass Diya × 2, Brass Bell");
 });
