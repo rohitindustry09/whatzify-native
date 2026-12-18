@@ -6,6 +6,7 @@ export type UpdateOffer = { kind: "restart" } | { kind: "download"; version: str
 export type UpdateStep =
   | { phase: "idle" }
   | { phase: "downloading"; version: string; fraction: number | null }
+  | { phase: "preparing"; version: string } // every byte is here: the file is being checked and Android's installer is opening
   | { phase: "ready"; version: string; uri: string }
   | { phase: "failed"; version: string; message: string };
 
@@ -27,6 +28,9 @@ export function isNewerVersion(latest: string, current: string): boolean {
 }
 
 export const dismissKey = (offer: UpdateOffer): string => (offer.kind === "restart" ? "restart" : `download:${offer.version}`);
+
+/** True while something is happening that a second tap or a fresh look at the server must not disturb. */
+export const isBusy = (step: UpdateStep): boolean => step.phase === "downloading" || step.phase === "preparing";
 
 /** The step only counts for the build it was started for: for any other version the phone starts from the beginning. */
 export const stepFor = (step: UpdateStep, version: string): UpdateStep => (step.phase !== "idle" && step.version === version ? step : { phase: "idle" });

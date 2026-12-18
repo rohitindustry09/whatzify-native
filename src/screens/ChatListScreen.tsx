@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import type { Api, ChatListData, ChatSummary } from "../api";
-import { modeLabel, stampOf } from "../chatFormat";
+import { chatCountLabel, modeLabel, stampOf } from "../chatFormat";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
 import { stripWhatsapp } from "../whatsappFormat";
@@ -65,11 +65,14 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
   const unread = data?.totalUnread ?? 0;
   // The list on screen answers a different filter or search than the one selected: show the loading or error state, not old rows.
   const stale = shown === null || shown.filter !== filter || shown.query !== query;
+  // The line under the title counts the chats of the selected tab; it waits for the list that belongs to that tab, so it is never the wrong number.
+  const subtitle = data !== null && !stale ? chatCountLabel(filter, data.total, data.chats.length, query !== "")
+    : load === "offline" ? "Offline" : load === "problem" ? "Could not load chats" : "Loading chats";
   const tabs: TabItem[] = FILTERS.map((f) => (f.key === "unread" && data !== null ? { ...f, count: unread } : f)); // no number until there is one to show
 
   return (
     <View style={styles.fill}>
-      <Header title="Chats" subtitle={session.shop} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} large />} />
+      <Header title="Chats" subtitle={subtitle} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} large />} />
       <View style={styles.search}>
         <SearchField value={typed} onChangeText={setTyped} placeholder="Search name, number or message" autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search chats" />
       </View>

@@ -24,7 +24,7 @@ const run = (io: Fake, over: { sizeBytes?: number | null } = {}) =>
 test("a good download shows progress, then hands the file to Android's installer", async () => {
   const io = fake();
   await run(io);
-  assert.deepEqual(io.steps.map((s) => s.phase), ["downloading", "downloading", "downloading", "ready"]);
+  assert.deepEqual(io.steps.map((s) => s.phase), ["downloading", "downloading", "downloading", "preparing", "ready"]);
   const fractions = io.steps.flatMap((s) => (s.phase === "downloading" ? [s.fraction] : []));
   assert.deepEqual(fractions, [null, 0.25, 1]);
   assert.deepEqual(io.steps.at(-1), { phase: "ready", version: "1.2.0", uri: URI });
@@ -43,7 +43,7 @@ test("progress is unknown, never wrong, when nothing says how big the file is", 
   const io = fake({ download: async (_u, _h, onProgress) => { onProgress(10 * MB, -1); return { status: 200, uri: URI }; }, sizeOf: async () => 10 * MB });
   await run(io, { sizeBytes: null });
   const fractions = io.steps.flatMap((s) => (s.phase === "downloading" ? [s.fraction] : []));
-  assert.deepEqual(fractions, [null, null]);
+  assert.deepEqual(fractions, [null]); // one "connecting, size unknown" and no number at all: a repeat of "still unknown" is not sent
 });
 
 test("the download is asked for with the phone's own login and nothing else", async () => {
@@ -143,4 +143,42 @@ test("if the phone was unlinked while the file came down, the file is thrown awa
   assert.deepEqual(io.installed, []);
   assert.deepEqual(io.removed, [URI]);
   assert.equal(io.steps.some((s) => s.phase === "ready"), false);
+});
+
+test("progress is reported once per whole percent, not once per chunk that arrives", async () => {
+  const CHUNKS = 5000;
+  const io = fake({ download: async (_u, _h, onProgress) => { for (let i = 1; i <= CHUNKS; i++) onProgress((40 * MB * i) / CHUNKS, 40 * MB); return { status: 200, uri: URI }; } });
+  await run(io);
+  const fractions = io.steps.flatMap((s) => (s.phase === "downloading" ? [s.fraction] : []));
+  assert.equal(fractions[0], null); // "connecting" comes first
+  const numbers = fractions.slice(1) as number[];
+  assert.ok(numbers.length <= 101, `${numbers.length} reports`);
+  assert.ok(numbers.every((f, i) => i === 0 || f > (numbers[i - 1] as number)), "never goes backwards or repeats");
+  assert.equal(numbers.at(-1), 1);
+});
+
+test("a duplicate or backwards progress report changes nothing on screen", async () => {
+  const io = fake({ download: async (_u, _h, onProgress) => { onProgress(20 * MB, 40 * MB); onProgress(20 * MB, 40 * MB); onProgress(19 * MB, 40 * MB); onProgress(40 * MB, 40 * MB); return { status: 200, uri: URI }; } });
+  await run(io);
+  const fractions = io.steps.flatMap((s) => (s.phase === "downloading" ? [s.fraction] : []));
+  assert.deepEqual(fractions, [null, 0.5, 1]);
+});
+
+test("after the last byte the screen says it is preparing, so the bar never sits at 100% with nothing happening", async () => {
+  const io = fake();
+  await run(io);
+  const phases = io.steps.map((s) => s.phase);
+  const last = phases.lastIndexOf("downloading");
+  assert.equal(phases[last + 1], "preparing");
+  assert.equal(phases[last + 2], "ready");
+  assert.deepEqual(io.steps[last + 1], { phase: "preparing", version: "1.2.0" });
+});
+
+test("a file that fails its check goes from preparing to a plain failure, and a stopped installer does too", async () => {
+  const small = fake({ sizeOf: async () => 5 });
+  await run(small);
+  assert.deepEqual(small.steps.slice(-2).map((s) => s.phase), ["preparing", "failed"]);
+  const noInstaller = fake({ install: async () => { throw new Error("no installer"); } });
+  await run(noInstaller);
+  assert.deepEqual(noInstaller.steps.slice(-2).map((s) => s.phase), ["preparing", "failed"]);
 });

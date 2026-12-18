@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modeLabel, stampOf } from "./chatFormat";
+import { chatCountLabel, modeLabel, stampOf } from "./chatFormat";
 
 const NOW = new Date(2026, 11, 15, 18, 30);
 
@@ -16,4 +16,33 @@ test("who is answering a chat is said in plain words", () => {
   assert.equal(modeLabel("human"), "You are replying");
   assert.equal(modeLabel("paused"), "AI is paused");
   assert.equal(modeLabel("something else"), "AI is paused");
+});
+
+test("the line under Chats says how many chats the selected tab holds", () => {
+  assert.equal(chatCountLabel("all", 128, 100, false), "128 chats · latest 100 shown");
+  assert.equal(chatCountLabel("all", 42, 42, false), "42 chats");
+  assert.equal(chatCountLabel("all", 1, 1, false), "1 chat");
+  assert.equal(chatCountLabel("all", 0, 0, false), "No chats yet");
+  assert.equal(chatCountLabel("unread", 6, 6, false), "6 unread chats");
+  assert.equal(chatCountLabel("unread", 1, 1, false), "1 unread chat");
+  assert.equal(chatCountLabel("unread", 0, 0, false), "No unread chats");
+  assert.equal(chatCountLabel("human", 3, 3, false), "3 chats need a person");
+  assert.equal(chatCountLabel("human", 1, 1, false), "1 chat needs a person");
+  assert.equal(chatCountLabel("ai", 5, 5, false), "5 chats handled by AI");
+  assert.equal(chatCountLabel("pinned", 2, 2, false), "2 pinned chats");
+  assert.equal(chatCountLabel("resolved", 0, 0, false), "No resolved chats");
+  assert.equal(chatCountLabel("archived", 9, 9, false), "9 archived chats");
+});
+
+test("while searching the line counts the matches, and a tab it does not know still gets a plain count", () => {
+  assert.equal(chatCountLabel("all", 4, 4, true), "4 chats found");
+  assert.equal(chatCountLabel("unread", 1, 1, true), "1 chat found");
+  assert.equal(chatCountLabel("all", 0, 0, true), "No chats found");
+  assert.equal(chatCountLabel("mystery", 7, 7, false), "7 chats");
+});
+
+test("a damaged number never shows as NaN or a negative count", () => {
+  assert.equal(chatCountLabel("all", Number.NaN, 0, false), "No chats yet");
+  assert.equal(chatCountLabel("all", -3, 0, false), "No chats yet");
+  assert.equal(chatCountLabel("all", 12.9, 12, false), "12 chats");
 });

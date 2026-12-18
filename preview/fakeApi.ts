@@ -115,7 +115,7 @@ export const fakeApi: Api = {
   mediaUrl: (path) => path,
   downloadTarget: () => ({ url: "https://preview.invalid/api/m/app-download", headers: { Authorization: "Bearer preview" } }),
   unlink: async () => ({ ok: true }),
-  chats: (_t, filter) => ok({ filter, q: "", totalUnread: 6, chats: filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS }),
+  chats: (_t, filter) => { const chats = filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS; return ok({ filter, q: "", total: chats.length, totalUnread: 6, chats }); },
   chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES }),
   shopper: async () => ({
     ok: true,

@@ -64,10 +64,21 @@ async function downloadOnce(input: { target: DownloadTarget; version: string; si
     const whole = total > 0 ? total : sizeBytes ?? 0;
     return whole > 0 ? Math.min(1, written / whole) : null;
   };
+  // The phone reports bytes many times a second. The screen only needs a new picture when the whole percent moves forward:
+  // at most about a hundred redraws for a whole download, so the bar stays smooth and nothing else on the page is held up.
+  let lastPercent = -1;
+  const onProgress = (written: number, total: number) => {
+    const fraction = fractionOf(written, total);
+    if (fraction === null) return; // size unknown: the bar already shows "working"
+    const percent = Math.floor(fraction * 100);
+    if (percent <= lastPercent) return;
+    lastPercent = percent;
+    report({ phase: "downloading", version, fraction });
+  };
 
   let result: { status: number; uri: string };
   try {
-    result = await io.download(target.url, target.headers, (written, total) => report({ phase: "downloading", version, fraction: fractionOf(written, total) }));
+    result = await io.download(target.url, target.headers, onProgress);
   } catch {
     report(failed(version, OFFLINE));
     return;
@@ -78,6 +89,7 @@ async function downloadOnce(input: { target: DownloadTarget; version: string; si
     return;
   }
 
+  report({ phase: "preparing", version }); // the last byte is in: the screen says what happens next instead of sitting at 100%
   const size = await io.sizeOf(result.uri).catch(() => null);
   const complete = size !== null && size >= MIN_APK_BYTES && (sizeBytes === null || size === sizeBytes);
   if (!complete) {

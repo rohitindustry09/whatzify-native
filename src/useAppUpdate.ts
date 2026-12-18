@@ -5,7 +5,7 @@ import * as Updates from "expo-updates";
 import type { Api } from "./api";
 import { apkIo } from "./apkIo";
 import { downloadAndInstall, installDownloaded } from "./apkUpdate";
-import { dismissKey, pickUpdate, stepFor, type UpdateOffer, type UpdateStep } from "./appVersion";
+import { dismissKey, isBusy, pickUpdate, stepFor, type UpdateOffer, type UpdateStep } from "./appVersion";
 import { announceChange, liveMemory, memoryFor, subscribeUpdate } from "./updateMemory";
 
 const MIN_GAP_MS = 30_000; // coming forward again right away must not ask the server twice
@@ -33,7 +33,7 @@ export function useAppUpdate(api: Api, token: string): { offer: UpdateOffer | nu
     const now = liveMemory(token);
     if (!now) return; // the phone was unlinked while the server was answering: that answer is not for the new link
     if (!result.ok) { mine.lastCheck = 0; return; } // offline or a hiccup: the next look tries again
-    if (now.step.phase === "downloading") return; // keep the notice for the build being downloaded, whatever the server says now
+    if (isBusy(now.step)) return; // keep the notice for the build being downloaded, whatever the server says now
     now.release = Platform.OS === "ios" ? result.release.ios : result.release.android;
     announceChange();
   }, [api, token]);
@@ -71,12 +71,14 @@ export function useAppUpdate(api: Api, token: string): { offer: UpdateOffer | nu
   }, [token]);
 
   const start = useCallback(() => {
-    if (offer?.kind !== "download" || liveMemory(token)?.step.phase === "downloading") return; // read now, not from the last drawing, so a quick second tap does nothing
+    const current = liveMemory(token)?.step;
+    if (offer?.kind !== "download" || (current && isBusy(current))) return; // read now, not from the last drawing, so a quick second tap does nothing
     void downloadAndInstall({ target: api.downloadTarget(token), version: offer.version, sizeBytes: offer.sizeBytes, linked: () => liveMemory(token) !== null }, apkIo.current, report);
   }, [api, token, offer, report]);
 
   const install = useCallback(() => {
     if (step.phase !== "ready") return;
+    report({ phase: "preparing", version: step.version });
     void installDownloaded({ version: step.version, uri: step.uri }, apkIo.current).then(report);
   }, [step, report]);
 

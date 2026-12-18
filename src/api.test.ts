@@ -492,3 +492,16 @@ test("a file link is only ever opened on this server", () => {
   assert.equal(api.mediaUrl("/media/ck1abc"), `${BASE}/media/ck1abc`);
   for (const bad of ["", "https://evil.example/x.png", "//evil.example/media/x", "/api/m/unlink", "/media/../api/m/unlink", "/media/a/b", "data:image/png;base64,AAAA", "/media/x?e=1&s=zz"]) assert.equal(api.mediaUrl(bad), "", bad);
 });
+
+test("the chat list carries the real total, and an older server without one falls back to the rows it sent", async () => {
+  const row = (id: string) => ({ waId: id, name: "A", preview: "", unread: 0, pinned: false, aiMode: "ai", status: "open", at: null, tags: [] });
+  const withTotal = await apiWith(() => json(200, { ok: true, filter: "all", q: "", total: 250, totalUnread: 0, chats: [row("1"), row("2")] })).api.chats("t", "all", "");
+  assert.ok(withTotal.ok);
+  if (withTotal.ok) assert.equal(withTotal.total, 250);
+  const older = await apiWith(() => json(200, { ok: true, filter: "all", q: "", totalUnread: 0, chats: [row("1"), row("2")] })).api.chats("t", "all", "");
+  assert.ok(older.ok);
+  if (older.ok) assert.equal(older.total, 2);
+  const damaged = await apiWith(() => json(200, { ok: true, filter: "all", q: "", total: "many", totalUnread: 0, chats: [row("1")] })).api.chats("t", "all", "");
+  assert.ok(damaged.ok);
+  if (damaged.ok) assert.equal(damaged.total, 1);
+});

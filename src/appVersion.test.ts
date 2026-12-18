@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isNewerVersion, isPlainVersion, pickUpdate, stepFor, type ReleaseInfo, type UpdateStep } from "./appVersion";
+import { isBusy, isNewerVersion, isPlainVersion, pickUpdate, stepFor, type ReleaseInfo, type UpdateStep } from "./appVersion";
 
 const release = (version: string, over: Partial<ReleaseInfo> = {}): ReleaseInfo => ({ version, notes: "", sizeBytes: null, ...over });
 
@@ -61,4 +61,19 @@ test("a step only counts for the version it was started for", () => {
   assert.deepEqual(stepFor(busy, "1.2.0"), busy);
   assert.deepEqual(stepFor(busy, "1.3.0"), { phase: "idle" });
   assert.deepEqual(stepFor({ phase: "idle" }, "1.2.0"), { phase: "idle" });
+});
+
+test("a download is busy while it is downloading and while the file is being prepared, and not otherwise", () => {
+  const busy: UpdateStep[] = [{ phase: "downloading", version: "1.2.2", fraction: 0.4 }, { phase: "preparing", version: "1.2.2" }];
+  const idle: UpdateStep[] = [{ phase: "idle" }, { phase: "ready", version: "1.2.2", uri: "file:///x.apk" }, { phase: "failed", version: "1.2.2", message: "no" }];
+  for (const step of busy) assert.equal(isBusy(step), true, step.phase);
+  for (const step of idle) assert.equal(isBusy(step), false, step.phase);
+});
+
+test("a build being prepared still belongs to its own version and keeps its notice on screen", () => {
+  const step: UpdateStep = { phase: "preparing", version: "1.2.2" };
+  assert.deepEqual(stepFor(step, "1.2.2"), step);
+  assert.deepEqual(stepFor(step, "1.2.3"), { phase: "idle" });
+  const offer = pickUpdate({ restartReady: false, current: "1.2.1", release: release("1.2.2"), dismissed: ["download:1.2.2"], step });
+  assert.equal(offer?.kind, "download"); // sent away with "Later" before, but a download under way is always shown
 });

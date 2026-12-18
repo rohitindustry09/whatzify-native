@@ -13,7 +13,8 @@ export type UnlinkResult = { ok: true } | Failure;
 export type ChatSummary = {
   waId: string; name: string; preview: string; unread: number; pinned: boolean; aiMode: string; status: string; at: string | null; tags: string[];
 };
-export type ChatListData = { filter: string; q: string; totalUnread: number; chats: ChatSummary[] };
+/** total is every chat the tab or search matches; chats are only the newest ones the server sends, so total can be larger. */
+export type ChatListData = { filter: string; q: string; total: number; totalUnread: number; chats: ChatSummary[] };
 export type ChatListResult = ({ ok: true } & ChatListData) | Failure;
 
 export type ChatContact = {
@@ -470,7 +471,10 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.kind === "network") return NETWORK;
       if (raw.status === 401) return { ok: false, reason: "unauthorized" };
       if (raw.status !== 200 || raw.body?.ok !== true || !Array.isArray(raw.body.chats)) return SERVER;
-      return { ok: true, filter: str(raw.body.filter, "all"), q: str(raw.body.q), totalUnread: num(raw.body.totalUnread), chats: rows(raw.body.chats, parseSummary) };
+      const chats = rows(raw.body.chats, parseSummary);
+      const sent = raw.body.total; // an older server does not send a total: then the chats it did send are all there is to count
+      const total = typeof sent === "number" && Number.isFinite(sent) && sent >= 0 ? Math.floor(sent) : chats.length;
+      return { ok: true, filter: str(raw.body.filter, "all"), q: str(raw.body.q), total, totalUnread: num(raw.body.totalUnread), chats };
     },
     async chat(token, waId) {
       const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}`, "GET", undefined, token);
