@@ -75,8 +75,15 @@ export type SaveResult = { ok: true; message: string } | Failure | { ok: false; 
 
 export type AutomationRule = { kind: string; title: string; when: string; vars: string[]; enabled: boolean; template: string; defaultTemplate: string };
 export type AutomationLog = { id: string; kind: string; title: string; order: string; to: string; status: string; detail: string; at: string };
+/** The abandoned-cart reminders: on or off, the wording, up to three times and the hours messages may go out. */
+export type AutomationCart = {
+  kind: string; title: string; when: string; vars: string[]; enabled: boolean; template: string; defaultTemplate: string;
+  delays: number[]; fromHour: number; toHour: number; limits: { minMinutes: number; maxMinutes: number; maxReminders: number };
+};
 export type AutomationsData = {
   rules: AutomationRule[];
+  /** Null when the server is older than this feature: the tab is then left out. */
+  cart: AutomationCart | null;
   audience: { mode: string; numbersText: string; applyToChat: boolean };
   chat: { welcome: string; welcomeDefault: string; detailsTemplate: string; detailsDefault: string };
   logs: AutomationLog[];
@@ -122,6 +129,9 @@ export type ActResult = { ok: true } | Failure | { ok: false; reason: "not_found
 
 export type PushStatusResult = { ok: true; enabled: boolean } | Failure;
 
+/** A customer's message in English. `from` is the language Google detected ("kn", "hi", "en"…), or "" when it did not say. */
+export type TranslateResult = { ok: true; text: string; from: string } | Failure | { ok: false; reason: "too_long" } | { ok: false; reason: "unavailable" };
+
 /** The newest build of this app the server knows about, per platform. null means nothing newer is published. */
 export type ReleaseResult = { ok: true; release: { android: ReleaseInfo | null; ios: ReleaseInfo | null } } | Failure;
 
@@ -139,6 +149,8 @@ export type Api = {
   shopper: (token: string, waId: string) => Promise<ShopperResult>;
   pulse: (token: string) => Promise<PulseResult>;
   act: (token: string, waId: string, action: PhoneAction) => Promise<ActResult>;
+  /** One customer message into English. The server asks Google; the phone never does. */
+  translate: (token: string, text: string) => Promise<TranslateResult>;
   home: (token: string) => Promise<HomeResult>;
   whatsapp: (token: string) => Promise<WhatsappResult>;
   whatsappCommand: (token: string, command: WhatsappCommand) => Promise<CommandResult>;
@@ -336,6 +348,20 @@ const parseRule = (v: unknown): AutomationRule | null => {
   const kind = o ? str(o.kind) : "";
   return o && kind ? { kind, title: str(o.title, kind), when: str(o.when), vars: strings(o.vars), enabled: flag(o.enabled), template: str(o.template), defaultTemplate: str(o.defaultTemplate) } : null;
 };
+const hourOr = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
+const positiveOr = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : fallback);
+const parseCart = (v: unknown): AutomationCart | null => {
+  const o = asObject(v);
+  const kind = o ? str(o.kind) : "";
+  if (!o || !kind) return null;
+  const limits = asObject(o.limits) ?? {};
+  const delays = (Array.isArray(o.delays) ? o.delays : []).filter((d): d is number => typeof d === "number" && Number.isInteger(d) && d > 0);
+  return {
+    kind, title: str(o.title, "Abandoned cart reminders"), when: str(o.when), vars: strings(o.vars), enabled: flag(o.enabled), template: str(o.template), defaultTemplate: str(o.defaultTemplate),
+    delays: delays.length > 0 ? delays : [30, 1440], fromHour: hourOr(o.fromHour, 9), toHour: hourOr(o.toHour, 21),
+    limits: { minMinutes: positiveOr(limits.minMinutes, 15), maxMinutes: positiveOr(limits.maxMinutes, 10080), maxReminders: positiveOr(limits.maxReminders, 3) },
+  };
+};
 const parseLog = (v: unknown): AutomationLog | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
@@ -510,6 +536,16 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
       return SERVER;
     },
+    async translate(token, message) {
+      const raw = await request("/api/m/translate", "POST", { text: message }, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      if (raw.status === 400 && raw.body?.error === "too_long") return { ok: false, reason: "too_long" };
+      if (raw.status === 502) return { ok: false, reason: "unavailable" };
+      const translated = raw.status === 200 && raw.body?.ok === true ? text(raw.body, "text") : null;
+      return translated ? { ok: true, text: translated, from: text(raw.body, "from") ?? "" } : SERVER;
+    },
     async home(token) {
       const raw = await request("/api/m/home", "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;
@@ -582,7 +618,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const audience = asObject(b.audience) ?? {};
       const chat = asObject(b.chat) ?? {};
       return {
-        ok: true, rules: rows(b.rules, parseRule), audience: { mode: str(audience.mode, "all"), numbersText: str(audience.numbersText), applyToChat: audience.applyToChat !== false },
+        ok: true, rules: rows(b.rules, parseRule), cart: parseCart(b.cart), audience: { mode: str(audience.mode, "all"), numbersText: str(audience.numbersText), applyToChat: audience.applyToChat !== false },
         chat: { welcome: str(chat.welcome), welcomeDefault: str(chat.welcomeDefault), detailsTemplate: str(chat.detailsTemplate), detailsDefault: str(chat.detailsDefault) }, logs: rows(b.logs, parseLog),
       };
     },

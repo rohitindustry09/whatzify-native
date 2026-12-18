@@ -298,6 +298,30 @@ test("the assistant is read tidily and saved as text fields only", async () => {
   assert.deepEqual(await apiWith(() => json(429, { ok: false })).api.assistantSave("t", { intent: "save" }), { ok: false, reason: "rate_limited" });
 });
 
+test("cart reminders are read tidily, and an older server without them leaves the tab out", async () => {
+  const base = { ok: true, rules: [], audience: {}, chat: {}, logs: [] };
+  const cart = {
+    kind: "abandoned_cart", title: "Abandoned cart reminders", when: "When a checkout is left", vars: ["name", 7, "cart_link"], enabled: true, template: "Hi", defaultTemplate: "Hello",
+    delays: [30, "x", 1440, 2.5], fromHour: 9, toHour: 21, limits: { minMinutes: 15, maxMinutes: 10080, maxReminders: 3 },
+  };
+  const read = await apiWith(() => json(200, { ...base, cart })).api.automations("t");
+  assert.equal(read.ok, true);
+  if (read.ok) {
+    assert.deepEqual(read.cart, {
+      kind: "abandoned_cart", title: "Abandoned cart reminders", when: "When a checkout is left", vars: ["name", "cart_link"], enabled: true, template: "Hi", defaultTemplate: "Hello",
+      delays: [30, 1440], fromHour: 9, toHour: 21, limits: { minMinutes: 15, maxMinutes: 10080, maxReminders: 3 },
+    });
+  }
+  const older = await apiWith(() => json(200, base)).api.automations("t");
+  assert.equal(older.ok && older.cart, null);
+  const odd = await apiWith(() => json(200, { ...base, cart: { kind: "abandoned_cart", delays: [], limits: {} } })).api.automations("t");
+  if (odd.ok) {
+    assert.ok(odd.cart);
+    assert.deepEqual(odd.cart?.delays, [30, 1440]); // nothing usable: the built-in times, never an empty list
+    assert.deepEqual([odd.cart?.fromHour, odd.cart?.toHour, odd.cart?.limits.maxReminders], [9, 21, 3]);
+  }
+});
+
 test("automations are read tidily and changed with text fields", async () => {
   const { api } = apiWith(() => json(200, {
     ok: true,
@@ -504,4 +528,34 @@ test("the chat list carries the real total, and an older server without one fall
   const damaged = await apiWith(() => json(200, { ok: true, filter: "all", q: "", total: "many", totalUnread: 0, chats: [row("1")] })).api.chats("t", "all", "");
   assert.ok(damaged.ok);
   if (damaged.ok) assert.equal(damaged.total, 1);
+});
+
+// ---- translating a customer's message ----------------------------------------------------------------------------
+
+test("translating sends the text with the phone's token and returns the English text and detected language", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, text: "How much is the idol", from: "kn" }));
+  const result = await api.translate("wzm_tok", "ತಿಮ್ಮಪ್ಪನ ವಿಗ್ರಹ ಎಷ್ಟು");
+  assert.deepEqual(result, { ok: true, text: "How much is the idol", from: "kn" });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/translate`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_tok");
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { text: "ತಿಮ್ಮಪ್ಪನ ವಿಗ್ರಹ ಎಷ್ಟು" });
+});
+
+test("a translation that failed says why", async () => {
+  const reason = async (status: number, body: unknown, headers: Record<string, string> = {}) => apiWith(() => json(status, body, headers)).api.translate("t", "ನಮಸ್ಕಾರ");
+  assert.deepEqual(await reason(401, { ok: false }), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await reason(429, { ok: false }, { "retry-after": "30" }), { ok: false, reason: "rate_limited", retryAfterSec: 30 });
+  assert.deepEqual(await reason(400, { ok: false, error: "too_long" }), { ok: false, reason: "too_long" });
+  assert.deepEqual(await reason(502, { ok: false, error: "translation_unavailable" }), { ok: false, reason: "unavailable" });
+  assert.deepEqual(await reason(500, { ok: false }), { ok: false, reason: "server" });
+  assert.deepEqual(await reason(400, { ok: false, error: "bad_request" }), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("Network request failed"); }).api.translate("t", "ನಮಸ್ಕಾರ"), { ok: false, reason: "network" });
+});
+
+test("a garbled or empty translation answer is a server problem, not a blank translation", async () => {
+  for (const body of [{ ok: true }, { ok: true, text: "", from: "kn" }, { ok: true, text: 5, from: "kn" }, { ok: false }]) {
+    assert.deepEqual(await apiWith(() => json(200, body)).api.translate("t", "ನಮಸ್ಕಾರ"), { ok: false, reason: "server" }, JSON.stringify(body));
+  }
+  assert.deepEqual(await apiWith(() => json(200, { ok: true, text: "Hi" })).api.translate("t", "ನಮಸ್ಕಾರ"), { ok: true, text: "Hi", from: "" });
 });

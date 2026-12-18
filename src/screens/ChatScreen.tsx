@@ -15,6 +15,10 @@ import { ActionSheet } from "./ActionSheet";
 import { Composer, type ComposerMode } from "./Composer";
 import { DetailsSheet } from "./DetailsSheet";
 import { MediaBubble } from "./MediaBubble";
+import { TranslateButton, TranslatedBox } from "./TranslateParts";
+import { canTranslate } from "../translate";
+import type { TranslationState } from "../translationState";
+import { useTranslations } from "../useTranslations";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
@@ -54,6 +58,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const markedFor = useRef<string | null>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
+  const translations = useTranslations(api, session.token, onSignedOut); // English versions of messages: kept only while this chat is open
   const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
   const setDraft = (text: string) => setDrafts((current) => ({ ...current, [composerMode]: text }));
@@ -180,7 +185,12 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
           inverted // offset 0 is the newest message, so opening a chat lands on it, and a new message appears at the bottom
           data={thread}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => <Bubble message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} mediaUrl={api.mediaUrl} />}
+          renderItem={({ item }) => (
+            <Bubble
+              message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} mediaUrl={api.mediaUrl}
+              translation={translations.states[item.id]} onTranslate={translations.toggle}
+            />
+          )}
           contentContainerStyle={styles.thread}
           keyboardShouldPersistTaps="handled"
         />
@@ -227,7 +237,12 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   );
 }
 
-function Bubble({ message, canResend, onResend, mediaUrl }: { message: ChatMessage; canResend: boolean; onResend: () => void; mediaUrl: (path: string) => string }) {
+type BubbleProps = {
+  message: ChatMessage; canResend: boolean; onResend: () => void; mediaUrl: (path: string) => string;
+  translation?: TranslationState; onTranslate: (id: string, text: string) => void;
+};
+
+function Bubble({ message, canResend, onResend, mediaUrl, translation, onTranslate }: BubbleProps) {
   const mine = message.role !== "user";
   const media = message.media;
   // With a real file shown, the "[Customer sent an image]" placeholder is dropped and only what the customer typed stays.
@@ -236,12 +251,14 @@ function Bubble({ message, canResend, onResend, mediaUrl }: { message: ChatMessa
   const failed = message.status === "failed";
   const titles = message.cards.map((c) => (typeof c === "object" && c !== null && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "Product"));
   const back = failed ? color.bubbleFailed : note ? color.bubbleNote : mine ? color.bubbleMine : color.bgSurface;
+  const translatable = canTranslate(message, text); // only the customer's own words, and only when they are probably not English
   return (
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
       <View style={[styles.bubble, { backgroundColor: back }, mine ? styles.cornerMine : styles.cornerTheirs, !mine && styles.bubbleTheirs]}>
         {mine ? <Text variant="bodyXs" weight="semibold" tone="subdued">{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
         {media ? <MediaBubble media={media} url={mediaUrl(media.url)} /> : null}
         {text ? <RichText variant="bodyMd" selectable>{text}</RichText> : null}
+        {translatable ? <TranslatedBox state={translation} /> : null}
         {titles.map((t, i) => (
           <View key={`${i}-${t}`} style={styles.productCard}>
             <Icon name="package" size={16} tint={color.icon} />
@@ -254,6 +271,7 @@ function Bubble({ message, canResend, onResend, mediaUrl }: { message: ChatMessa
           <Button variant="plain" tone="critical" onPress={onResend} disabled={!canResend} accessibilityLabel="Send this message again">Send again</Button>
         ) : null}
       </View>
+      {translatable ? <View style={styles.translateSlot}><TranslateButton state={translation} onPress={() => onTranslate(message.id, text)} /></View> : null}
     </View>
   );
 }
@@ -271,7 +289,8 @@ const styles = StyleSheet.create({
   stateText: { textAlign: "center" },
   empty: { marginTop: space.s800 },
   thread: { padding: space.s300, gap: space.s200 },
-  bubbleWrap: { flexDirection: "row" },
+  bubbleWrap: { flexDirection: "row", alignItems: "center", gap: space.s150 },
+  translateSlot: { alignSelf: "center" },
   left: { justifyContent: "flex-start" },
   right: { justifyContent: "flex-end" },
   bubble: { maxWidth: "82%", borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200, gap: space.s050 },

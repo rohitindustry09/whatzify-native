@@ -49,6 +49,6 @@ export function TextField({ label, helpText, error, leading, rows, style, onFocu
 const styles = StyleSheet.create({
   wrap: { gap: space.s100 },
   box: { minHeight: TOUCH, borderRadius: radius.r200, backgroundColor: color.inputBgSurface, flexDirection: "row", alignItems: "center", gap: space.s200 },
-  input: { flex: 1, color: color.text, paddingVertical: PAD_V, paddingHorizontal: 0 },
+  input: { flex: 1, minWidth: 0, color: color.text, paddingVertical: PAD_V, paddingHorizontal: 0 },
   multi: { alignSelf: "stretch" },
 });

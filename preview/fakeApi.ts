@@ -3,6 +3,23 @@ import type {
 } from "../src/api";
 import type { Session } from "../src/session";
 
+/** A short sine tone as a playable WAV, so the preview voice message really plays. */
+function toneWav(seconds: number): string {
+  const rate = 8000;
+  const count = rate * seconds;
+  const bytes = new Uint8Array(44 + count * 2);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+  text(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); text(8, "WAVE"); text(12, "fmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, count * 2, true);
+  for (let i = 0; i < count; i++) view.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 6000), true);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+
 /** Sample data for the browser preview (`npm run preview`). It looks like a small brass shop, and nothing here reaches a server. */
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 const day = (minutes: number): string => ago(minutes).slice(0, 10); // the server sends the order date as YYYY-MM-DD
@@ -26,6 +43,8 @@ const CONTACT: ChatContact = {
 // A drawn sample "photo", so the preview needs no network.
 const PHOTO = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b04a"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs><rect width="440" height="440" fill="url(#g)"/><circle cx="220" cy="190" r="86" fill="#f5d48a" opacity=".9"/><rect x="150" y="270" width="140" height="60" rx="14" fill="#f5d48a" opacity=".9"/></svg>');
 
+let hinglishTried = false;
+
 const MESSAGES: ChatMessage[] = [
   { id: "m1", role: "user", body: "Hi, do you have the Brass Lord Ganesha statue?", status: "read", source: "customer", createdAt: ago(60), cards: [] },
   { id: "m2", role: "assistant", body: "Welcome back, Asha! 👋\n\nHere are the details for *Brass Lord Ganesha on Swing*\n\n• *Price:* ₹2,940\n• *Stock:* In stock\n• _Weight:_ 1300 g\n• ~Old price~ ₹3,400\n\n*Product Link:* https://www.thebrasstown.com/products/brass_lord_ganesha", status: "read", source: "ai", createdAt: ago(59), cards: [{ title: "Brass Lord Ganesha on Swing" }] },
@@ -36,7 +55,10 @@ const MESSAGES: ChatMessage[] = [
   { id: "m7", role: "user", body: "Thank you, I will wait.", status: "read", source: "customer", createdAt: ago(4), cards: [] },
   { id: "m8", role: "user", body: "[Customer sent an image] Is this the 6 inch one?", status: "read", source: "customer", createdAt: ago(3), cards: [], media: { id: "x1", kind: "image", mime: "image/jpeg", name: null, size: 184_320, url: PHOTO } },
   { id: "m9", role: "user", body: "[Customer sent a document]", status: "read", source: "customer", createdAt: ago(3), cards: [], media: { id: "x2", kind: "document", mime: "application/pdf", name: "Wedding gift quote.pdf", size: 2_411_724, url: "https://preview.invalid/x.pdf" } },
-  { id: "m10", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3", kind: "audio", mime: "audio/ogg", name: null, size: 41_000, url: "https://preview.invalid/x.ogg" } },
+  { id: "m10", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3", kind: "audio", mime: "audio/wav", name: null, size: 48_000, url: toneWav(3) } },
+  { id: "m12", role: "user", body: "ನಮಸ್ಕಾರ, ಈ ಮೂರ್ತಿಯ ಬೆಲೆ ಎಷ್ಟು?", status: "read", source: "customer", createdAt: ago(1), cards: [] },
+  { id: "m13", role: "user", body: "mujhe yeh murti chahiye, kitne ka hai bhai", status: "read", source: "customer", createdAt: ago(1), cards: [] },
+  { id: "m10b", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3b", kind: "audio", mime: "audio/ogg", name: null, size: 21_000, url: "https://preview.invalid/never-loads.ogg" } }, // never loads: shows the loading sweep, then "try again"
   { id: "m11", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x4", kind: "video", mime: "video/mp4", name: null, size: 0, note: "too_large", url: "" } },
 ];
 
@@ -73,6 +95,12 @@ const AUTOMATIONS: AutomationsData = {
     { kind: "shipping", title: "Shipping update", when: "When an order is fulfilled", vars: ["customer", "order", "tracking"], enabled: true, template: "Your order {order} is on its way. Tracking: {tracking}.", defaultTemplate: "Your order {order} has shipped." },
     { kind: "review_request", title: "Review request", when: "A few days after delivery", vars: ["customer", "product"], enabled: false, template: "How is your {product}? We would love a review.", defaultTemplate: "How was your order?" },
   ],
+  cart: {
+    kind: "abandoned_cart", title: "Abandoned cart reminders", when: "Sent when a customer leaves checkout without ordering, up to three times, at the times you choose.",
+    vars: ["name", "items", "item_list", "total", "store", "cart_link"], enabled: true,
+    template: "🛒 You left something behind!\n\nHi {{name}}, your cart is waiting:\n{{item_list}}\n\nTotal: {{total}}\n{{cart_link}}", defaultTemplate: "🛒 You left something behind!\n\nHi {{name}}, your cart is waiting:\n{{item_list}}\n\nTotal: {{total}}\n{{cart_link}}",
+    delays: [30, 1440], fromHour: 9, toHour: 21, limits: { minMinutes: 15, maxMinutes: 10080, maxReminders: 3 },
+  },
   audience: { mode: "all", numbersText: "", applyToChat: true },
   chat: { welcome: "Namaste! How can I help?", welcomeDefault: "Hello! How can I help?", detailsTemplate: "Price: {price}\nStock: {stock}", detailsDefault: "Price: {price}" },
   logs: [
@@ -130,6 +158,13 @@ export const fakeApi: Api = {
   }),
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
+  translate: async (_token, text) => {
+    await new Promise((resolve) => setTimeout(resolve, 700)); // long enough to see the spinner
+    if (text.startsWith("mujhe") && !hinglishTried) { hinglishTried = true; return { ok: false, reason: "unavailable" }; } // first try fails, to show the retry
+    if (text.startsWith("ನಮಸ್ಕಾರ")) return { ok: true, text: "Hello, how much is this idol?", from: "kn" };
+    if (text.startsWith("mujhe")) return { ok: true, text: "I want this idol, how much is it, brother?", from: "hi" };
+    return { ok: true, text, from: "en" };
+  },
   home: () => ok(HOME),
   whatsapp: () => ok(WHATSAPP),
   whatsappCommand: async () => ({ ok: true }),

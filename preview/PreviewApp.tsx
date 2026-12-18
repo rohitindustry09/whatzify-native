@@ -69,7 +69,9 @@ function useScreens(api: Api): Record<string, Screen> {
   };
 }
 
-const fromHash = (): string => (typeof window === "undefined" ? "" : window.location.hash.replace(/^#\/?/, ""));
+// A browser has a page address to read the screen name from. A phone (Expo Go) does not: it has a global `window` but no `window.location`.
+const hasAddress = typeof window !== "undefined" && typeof window.location !== "undefined" && typeof window.addEventListener === "function";
+const fromHash = (): string => (hasAddress ? window.location.hash.replace(/^#\/?/, "") : "");
 const screenName = (hash: string): string => hash.split("?")[0] ?? "";
 const isSlow = (hash: string): boolean => hash.split("?")[1] === "slow";
 
@@ -77,7 +79,7 @@ apkIo.current = fakeApkIo; // the browser has no installer, so the preview uses 
 photoCache.current = fakePhotoCache; // and no phone folder to keep photos in
 
 export default function PreviewApp() {
-  const [hash, setHash] = useState(fromHash());
+  const [hash, setHash] = useState(fromHash() || (hasAddress ? "" : "app")); // on a phone, open the whole app with the sample data
   const name = screenName(hash) || "home";
   const api = useMemo(() => (isSlow(hash) ? slowly(fakeApi) : fakeApi), [hash]);
   const [fontsReady, setFontsReady] = useState(false);
@@ -85,6 +87,7 @@ export default function PreviewApp() {
   const screens = useScreens(api);
   useEffect(() => { if (ready) setFontsReady(true); }, [ready]);
   useEffect(() => {
+    if (!hasAddress) return undefined;
     const onHash = () => setHash(fromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -96,7 +99,7 @@ export default function PreviewApp() {
       <View style={styles.page}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.stripRow}>
           {Object.keys(screens).map((key) => (
-            <Pressable key={key} onPress={() => { window.location.hash = `/${key}`; }} style={[styles.chip, key === name && styles.chipOn]}>
+            <Pressable key={key} onPress={() => { if (hasAddress) window.location.hash = `/${key}`; else setHash(key); }} style={[styles.chip, key === name && styles.chipOn]}>
               <Text style={[styles.chipText, key === name && styles.chipTextOn]}>{key}</Text>
             </Pressable>
           ))}

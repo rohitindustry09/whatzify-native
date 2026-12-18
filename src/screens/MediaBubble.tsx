@@ -4,6 +4,7 @@ import { Icon, IconButton, Text, color, dialog, radius, space, type IconName } f
 import type { ChatMedia } from "../api";
 import { isRiskyFile, kindLabel, noteText, sizeLabel } from "../mediaFormat";
 import { useCachedPhoto } from "../useCachedPhoto";
+import { VoiceNote } from "./VoiceNote";
 
 const PHOTO = 220;
 const ICON_BOX = 40;
@@ -11,10 +12,12 @@ const CLOSE_TOP = 48;
 
 type Props = { media: ChatMedia; url: string };
 
-/** What the customer sent, inside their chat bubble: the photo itself, or a tile for a video, voice note or file. */
+/** What the customer sent, inside their chat bubble: the photo itself, a player for a voice note, or a tile for a video or file. */
 export function MediaBubble({ media, url }: Props) {
   if (media.note || !url) return <Unavailable media={media} />;
-  return media.kind === "image" ? <Photo media={media} url={url} /> : <FileTile media={media} url={url} />;
+  if (media.kind === "image") return <Photo media={media} url={url} />;
+  if (media.kind === "audio") return <VoiceNote media={media} url={url} />; // plays in the chat, no browser
+  return <FileTile media={media} url={url} />;
 }
 
 function Photo({ media, url }: Props) {
