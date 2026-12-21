@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, FONT_FAMILY, Icon, Text, color, radius, space, typeScale, TOUCH } from "../ui";
 import { MAX_REPLY_CHARS } from "../chatActions";
+import { SuggestTray, type Suggestion } from "./SuggestTray";
 
 export type ComposerMode = "reply" | "note";
 
@@ -14,13 +15,16 @@ type Props = {
   busy: boolean;
   notice: string | null;
   aiWillPause: boolean; // replying takes over from the AI, so say so before it happens
+  /** The sparkle: the AI drafts a reply for you to read first. Hidden when there is nothing to answer or this is a private note. */
+  suggest?: { available: boolean; loading: boolean; result: Suggestion | null; error: string | null; onAsk: () => void; onUse: (text: string) => void; onClose: () => void };
 };
 
 const LIMIT_WARNING_SHARE = 0.9;
 
 /** The box at the bottom of a chat: write a reply to the customer. A private note (only you and your team see it) is chosen from the chat's ⋯ menu, and the box says so while it is on. */
-export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause }: Props) {
+export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, suggest }: Props) {
   const reply = mode === "reply";
+  const sparkle = reply && suggest?.available === true;
   const over = draft.length > MAX_REPLY_CHARS;
   return (
     <View style={styles.bar}>
@@ -34,7 +38,22 @@ export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy,
       <View style={styles.body}>
         {reply && aiWillPause ? <Text variant="bodyXs" tone="subdued">Sending a reply pauses the AI for this chat.</Text> : null}
         {notice ? <Text variant="bodySm" tone="critical" accessibilityLiveRegion="polite">{notice}</Text> : null}
+        {sparkle && suggest?.error ? <Text variant="bodySm" tone="critical" accessibilityLiveRegion="polite">{suggest.error}</Text> : null}
+        {sparkle && suggest?.loading ? <Text variant="bodySm" tone="subdued" accessibilityLiveRegion="polite">Thinking of a reply…</Text> : null}
+        {sparkle && suggest?.result ? <SuggestTray suggestion={suggest.result} onUse={suggest.onUse} onClose={suggest.onClose} /> : null}
         <View style={styles.row}>
+          {sparkle && suggest ? (
+            <Pressable
+              onPress={suggest.onAsk}
+              disabled={suggest.loading}
+              accessibilityRole="button"
+              accessibilityLabel="Suggest a reply with AI"
+              accessibilityState={{ disabled: suggest.loading, busy: suggest.loading }}
+              style={({ pressed }) => [styles.sparkle, pressed && styles.sparklePressed]}
+            >
+              {suggest.loading ? <ActivityIndicator color={color.icon} /> : <Icon name="magic" size={20} tint={color.icon} />}
+            </Pressable>
+          ) : null}
           <TextInput
             value={draft}
             onChangeText={onDraft}
@@ -75,6 +94,8 @@ const styles = StyleSheet.create({
   },
   inputNote: { backgroundColor: color.bubbleNote },
   send: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.bgFillBrand },
+  sparkle: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.inputBgSurface, borderColor: color.border, borderWidth: 1 },
+  sparklePressed: { backgroundColor: color.bgSurfaceHover },
   sendOff: { backgroundColor: color.bgFillDisabled },
   sendPressed: { backgroundColor: color.bgFillBrandHover },
   count: { alignSelf: "flex-end" },

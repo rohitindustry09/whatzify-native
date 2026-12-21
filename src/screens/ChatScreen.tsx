@@ -19,6 +19,8 @@ import { TranslateButton, TranslatedBox } from "./TranslateParts";
 import { canTranslate } from "../translate";
 import type { TranslationState } from "../translationState";
 import { useTranslations } from "../useTranslations";
+import { useSuggest } from "../useSuggest";
+import { canSuggest } from "../suggest";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
@@ -59,6 +61,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const translations = useTranslations(api, session.token, onSignedOut); // English versions of messages: kept only while this chat is open
+  const suggestion = useSuggest(api, session.token, waId, onSignedOut); // the sparkle: an AI-drafted reply, kept only until you use or close it
   const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
   const setDraft = (text: string) => setDrafts((current) => ({ ...current, [composerMode]: text }));
@@ -214,6 +217,11 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
           busy={busy}
           notice={notice}
           aiWillPause={contact?.aiMode === "ai"}
+          suggest={{
+            available: canSuggest(composerMode, contact, busy), loading: suggestion.loading, result: suggestion.result, error: suggestion.error,
+            onAsk: suggestion.ask, onClose: suggestion.close,
+            onUse: (text) => { setDrafts((current) => ({ ...current, reply: text })); suggestion.close(); setNotice(null); }, // fills the box; you still press Send
+          }}
         />
       ) : null}
 

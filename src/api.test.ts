@@ -279,17 +279,23 @@ test("an order message is sent by id, and the server's sentence comes back wheth
 
 test("the assistant is read tidily and saved as text fields only", async () => {
   const { api, calls } = apiWith(() => json(200, {
-    ok: true, version: 3, storeName: "TheBrasstown",
+    ok: true, version: 3, storeName: "TheBrasstown", autoResume: true, autoResumeMinutes: 45,
     cfg: { assistantName: "Maya", tone: "warm", language: "English", welcomeMessage: "", responseLength: "short", instructions: "Say Namaste.", sessionIdleMinutes: 10 },
     versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }, { version: 2 }],
   }));
   const result = await api.assistant("t");
   assert.equal(calls[0]?.url, `${BASE}/api/m/assistant`);
   assert.deepEqual(result, {
-    ok: true, version: 3, storeName: "TheBrasstown",
+    ok: true, version: 3, storeName: "TheBrasstown", autoResume: true, autoResumeMinutes: 45,
     cfg: { assistantName: "Maya", tone: "warm", language: "English", welcomeMessage: "", responseLength: "short", instructions: "Say Namaste.", sessionIdleMinutes: 10 },
     versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }],
   });
+  const older = await apiWith(() => json(200, { ok: true, version: 1, storeName: "", cfg: { assistantName: "Maya" }, versions: [] })).api.assistant("t");
+  assert.ok(older.ok);
+  if (older.ok) { assert.equal(older.autoResume, false, "a server without auto-resume means it is off"); assert.equal(older.autoResumeMinutes, 30); }
+  const junk = await apiWith(() => json(200, { ok: true, version: 1, storeName: "", autoResume: "yes", autoResumeMinutes: "soon", cfg: { assistantName: "Maya" }, versions: [] })).api.assistant("t");
+  assert.ok(junk.ok);
+  if (junk.ok) { assert.equal(junk.autoResume, false, "only a real true turns it on"); assert.equal(junk.autoResumeMinutes, 30); }
   const saved = apiWith(() => json(200, { ok: true, message: "Saved as version 4. Try it in the AI Playground." }));
   assert.deepEqual(await saved.api.assistantSave("t", { intent: "brand", storeName: "X" }), { ok: true, message: "Saved as version 4. Try it in the AI Playground." });
   assert.equal(saved.calls[0]?.init.method, "POST");
@@ -558,4 +564,48 @@ test("a garbled or empty translation answer is a server problem, not a blank tra
     assert.deepEqual(await apiWith(() => json(200, body)).api.translate("t", "ನಮಸ್ಕಾರ"), { ok: false, reason: "server" }, JSON.stringify(body));
   }
   assert.deepEqual(await apiWith(() => json(200, { ok: true, text: "Hi" })).api.translate("t", "ನಮಸ್ಕಾರ"), { ok: true, text: "Hi", from: "" });
+});
+
+// ---- the AI's suggested reply ---------------------------------------------------------------------------------------
+
+test("asking for a suggestion posts to the chat's suggest address, waits longer than a normal request, and returns the drafted reply", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, suggestion: "Yes, it is in stock. 😊" }));
+  const result = await api.suggest("wzm_tok", "919876543210");
+  assert.deepEqual(result, { ok: true, kind: "reply", text: "Yes, it is in stock. 😊" });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/919876543210/suggest`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_tok");
+});
+
+test("ready-made follow-ups come back as a short list, and anything malformed in them is dropped", async () => {
+  const body = { ok: true, options: [{ label: "Cart reminder", text: "Your cart is waiting" }, { label: "", text: "no label" }, { label: "no text" }, 7, { label: "Offer checkout", text: "Shall I send the link?" }] };
+  assert.deepEqual(await apiWith(() => json(200, body)).api.suggest("t", "1"), {
+    ok: true, kind: "options", options: [{ label: "Cart reminder", text: "Your cart is waiting" }, { label: "Offer checkout", text: "Shall I send the link?" }],
+  });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true, options: [] })).api.suggest("t", "1"), { ok: false, reason: "server" });
+});
+
+test("a suggestion that could not be made says why", async () => {
+  const reason = async (status: number, body: unknown, headers: Record<string, string> = {}) => apiWith(() => json(status, body, headers)).api.suggest("t", "1");
+  assert.deepEqual(await reason(401, { ok: false }), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await reason(404, { ok: false, error: "not_found" }), { ok: false, reason: "not_found" });
+  assert.deepEqual(await reason(422, { ok: false, error: "nothing_to_answer" }), { ok: false, reason: "nothing_to_answer" });
+  assert.deepEqual(await reason(502, { ok: false, error: "suggestion_unavailable" }), { ok: false, reason: "unavailable" });
+  assert.deepEqual(await reason(504, { ok: false, error: "too_slow" }), { ok: false, reason: "too_slow" });
+  assert.deepEqual(await reason(429, { ok: false, error: "busy" }), { ok: false, reason: "busy" });
+  assert.deepEqual(await reason(429, { ok: false, error: "rate_limited" }, { "retry-after": "20" }), { ok: false, reason: "rate_limited", retryAfterSec: 20 });
+  assert.deepEqual(await reason(500, { ok: false }), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("Network request failed"); }).api.suggest("t", "1"), { ok: false, reason: "network" });
+});
+
+test("a garbled or empty suggestion answer is a server problem, not a blank draft", async () => {
+  for (const body of [{ ok: true }, { ok: true, suggestion: "" }, { ok: true, suggestion: 5 }, { ok: false }]) {
+    assert.deepEqual(await apiWith(() => json(200, body)).api.suggest("t", "1"), { ok: false, reason: "server" }, JSON.stringify(body));
+  }
+});
+
+test("a chat id with odd characters is safely escaped in the address", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, suggestion: "ok" }));
+  await api.suggest("t", "1234@lid+5");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/1234%40lid%2B5/suggest`);
 });

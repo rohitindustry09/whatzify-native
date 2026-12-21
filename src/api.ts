@@ -3,6 +3,7 @@
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
 import { isPlainVersion, type ReleaseInfo } from "./appVersion";
+import { SUGGEST_WAIT_MS } from "./suggest";
 export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
 export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
 
@@ -67,7 +68,7 @@ export type OrdersResult = ({ ok: true } & OrdersData) | Failure;
 export type OrderIntent = "send_confirmation" | "send_shipping";
 export type Persona = { assistantName: string; tone: string; language: string; welcomeMessage: string; responseLength: string; instructions: string; sessionIdleMinutes: number };
 export type AssistantVersion = { id: string; version: number; at: string; name: string };
-export type AssistantData = { version: number; storeName: string; cfg: Persona; versions: AssistantVersion[] };
+export type AssistantData = { version: number; storeName: string; autoResume: boolean; autoResumeMinutes: number; cfg: Persona; versions: AssistantVersion[] };
 export type AssistantResult = ({ ok: true } & AssistantData) | Failure;
 /** Text fields only, the same names the Shopify page's form uses. */
 export type SettingsFields = Record<string, string>;
@@ -130,6 +131,15 @@ export type ActResult = { ok: true } | Failure | { ok: false; reason: "not_found
 export type PushStatusResult = { ok: true; enabled: boolean } | Failure;
 
 /** A customer's message in English. `from` is the language Google detected ("kn", "hi", "en"…), or "" when it did not say. */
+/** One follow-up the AI offers when the shop already had the last word. */
+export type SuggestOption = { label: string; text: string };
+/** The AI's drafted reply (or ready-made follow-ups) for a chat. Nothing is sent: a person reads it first. */
+export type SuggestResult =
+  | { ok: true; kind: "reply"; text: string }
+  | { ok: true; kind: "options"; options: SuggestOption[] }
+  | Failure
+  | { ok: false; reason: "not_found" | "nothing_to_answer" | "too_slow" | "busy" | "unavailable" };
+
 export type TranslateResult = { ok: true; text: string; from: string } | Failure | { ok: false; reason: "too_long" } | { ok: false; reason: "unavailable" };
 
 /** The newest build of this app the server knows about, per platform. null means nothing newer is published. */
@@ -149,6 +159,8 @@ export type Api = {
   shopper: (token: string, waId: string) => Promise<ShopperResult>;
   pulse: (token: string) => Promise<PulseResult>;
   act: (token: string, waId: string, action: PhoneAction) => Promise<ActResult>;
+  /** The AI drafts a reply to the customer's last message, or offers follow-ups. Slow: the AI runs on the store's own computer. */
+  suggest: (token: string, waId: string) => Promise<SuggestResult>;
   /** One customer message into English. The server asks Google; the phone never does. */
   translate: (token: string, text: string) => Promise<TranslateResult>;
   home: (token: string) => Promise<HomeResult>;
@@ -536,6 +548,25 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
       return SERVER;
     },
+    async suggest(token, waId) {
+      const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/suggest`, "POST", undefined, token, SUGGEST_WAIT_MS);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 404) return { ok: false, reason: "not_found" };
+      if (raw.status === 422) return { ok: false, reason: "nothing_to_answer" };
+      if (raw.status === 429) return raw.body?.error === "busy" ? { ok: false, reason: "busy" } : { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      if (raw.status === 502) return { ok: false, reason: "unavailable" };
+      if (raw.status === 504) return { ok: false, reason: "too_slow" };
+      if (raw.status !== 200 || raw.body?.ok !== true) return SERVER;
+      const draft = text(raw.body, "suggestion");
+      if (draft) return { ok: true, kind: "reply", text: draft };
+      const options = rows(raw.body.options, (o) => {
+        const item = asObject(o);
+        const label = text(item, "label"), words = text(item, "text");
+        return label && words ? { label, text: words } : null;
+      });
+      return options.length ? { ok: true, kind: "options", options } : SERVER;
+    },
     async translate(token, message) {
       const raw = await request("/api/m/translate", "POST", { text: message }, token);
       if (raw.kind === "network") return NETWORK;
@@ -606,7 +637,10 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.status === 401) return { ok: false, reason: "unauthorized" };
       const b = raw.status === 200 && raw.body?.ok === true && asObject(raw.body.cfg) ? raw.body : null;
       if (!b) return SERVER;
-      return { ok: true, version: num(b.version), storeName: str(b.storeName), cfg: parsePersona(b.cfg), versions: rows(b.versions, parseVersion) };
+      return {
+        ok: true, version: num(b.version), storeName: str(b.storeName), cfg: parsePersona(b.cfg), versions: rows(b.versions, parseVersion),
+        autoResume: b.autoResume === true, autoResumeMinutes: typeof b.autoResumeMinutes === "number" && Number.isFinite(b.autoResumeMinutes) ? b.autoResumeMinutes : 30,
+      };
     },
     assistantSave: (token, fields) => save(token, "/api/m/assistant", fields),
     async automations(token) {

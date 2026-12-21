@@ -44,6 +44,7 @@ const CONTACT: ChatContact = {
 const PHOTO = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b04a"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs><rect width="440" height="440" fill="url(#g)"/><circle cx="220" cy="190" r="86" fill="#f5d48a" opacity=".9"/><rect x="150" y="270" width="140" height="60" rx="14" fill="#f5d48a" opacity=".9"/></svg>');
 
 let hinglishTried = false;
+let suggestCalls = 0; // the sample sparkle alternates between a drafted reply and a list of follow-ups
 
 const MESSAGES: ChatMessage[] = [
   { id: "m1", role: "user", body: "Hi, do you have the Brass Lord Ganesha statue?", status: "read", source: "customer", createdAt: ago(60), cards: [] },
@@ -84,7 +85,7 @@ const WHATSAPP: WhatsappData = {
 };
 
 const ASSISTANT: AssistantData = {
-  version: 7, storeName: "The Brasstown",
+  version: 7, storeName: "The Brasstown", autoResume: false, autoResumeMinutes: 30,
   cfg: { assistantName: "Tara", tone: "Warm and respectful", language: "English and Hindi", welcomeMessage: "Namaste! Welcome to The Brasstown. How can I help you today?", responseLength: "short", instructions: "Greet every customer warmly.\nNever promise a delivery date.", sessionIdleMinutes: 30 },
   versions: [{ id: "v7", version: 7, at: ago(300), name: "Tara" }, { id: "v6", version: 6, at: ago(4000), name: "Tara" }],
 };
@@ -158,6 +159,15 @@ export const fakeApi: Api = {
   }),
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
+  suggest: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 900)); // long enough to see "Thinking of a reply…"
+    suggestCalls += 1;
+    if (suggestCalls % 2 === 1) return { ok: true, kind: "reply", text: "Yes, the Brass Lord Ganesha on Swing is in stock (1 left) at ₹2,940. 😊 Shall I send you a secure checkout link?" };
+    return { ok: true, kind: "options", options: [
+      { label: "Ask if they need anything else", text: "Is there anything else I can help you with? 😊" },
+      { label: "Offer the checkout link", text: "Would you like me to create a secure checkout link for you? 🛒" },
+    ] };
+  },
   translate: async (_token, text) => {
     await new Promise((resolve) => setTimeout(resolve, 700)); // long enough to see the spinner
     if (text.startsWith("mujhe") && !hinglishTried) { hinglishTried = true; return { ok: false, reason: "unavailable" }; } // first try fails, to show the retry
