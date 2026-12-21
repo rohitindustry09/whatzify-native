@@ -4,6 +4,7 @@ import { Icon, IconButton, Text, color, dialog, radius, space, type IconName } f
 import type { ChatMedia } from "../api";
 import { isRiskyFile, kindLabel, noteText, sizeLabel } from "../mediaFormat";
 import { useCachedPhoto } from "../useCachedPhoto";
+import { VideoNote } from "./VideoNote";
 import { VoiceNote } from "./VoiceNote";
 
 const PHOTO = 220;
@@ -17,6 +18,7 @@ export function MediaBubble({ media, url }: Props) {
   if (media.note || !url) return <Unavailable media={media} />;
   if (media.kind === "image") return <Photo media={media} url={url} />;
   if (media.kind === "audio") return <VoiceNote media={media} url={url} />; // plays in the chat, no browser
+  if (media.kind === "video") return <VideoNote media={media} url={url} />; // plays inside the app, full screen
   return <FileTile media={media} url={url} />;
 }
 

@@ -2,6 +2,7 @@ import type {
   Api, AssistantData, AutomationsData, ChatContact, ChatMessage, ChatSummary, HomeData, OrderRow, OrdersData, PlaygroundData, ReviewsData, WhatsappData,
 } from "../src/api";
 import type { Session } from "../src/session";
+import { SAMPLE_VIDEO } from "./sampleVideo";
 
 /** A short sine tone as a playable WAV, so the preview voice message really plays. */
 function toneWav(seconds: number): string {
@@ -61,6 +62,7 @@ const MESSAGES: ChatMessage[] = [
   { id: "m13", role: "user", body: "mujhe yeh murti chahiye, kitne ka hai bhai", status: "read", source: "customer", createdAt: ago(1), cards: [] },
   { id: "m10b", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3b", kind: "audio", mime: "audio/ogg", name: null, size: 21_000, url: "https://preview.invalid/never-loads.ogg" } }, // never loads: shows the loading sweep, then "try again"
   { id: "m11", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x4", kind: "video", mime: "video/mp4", name: null, size: 0, note: "too_large", url: "" } },
+  { id: "m11b", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(1), cards: [], media: { id: "x5", kind: "video", mime: "video/mp4", name: null, size: 7_759_462, url: SAMPLE_VIDEO } },
 ];
 
 const ORDERS: OrderRow[] = [
