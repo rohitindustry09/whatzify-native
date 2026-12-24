@@ -1,5 +1,5 @@
 import type {
-  Api, AssistantData, AutomationsData, ChatContact, ChatMessage, ChatSummary, HomeData, OrderRow, OrdersData, PlaygroundData, ReviewsData, WhatsappData,
+  Api, AssistantData, AutomationLog, AutomationsData, ChatContact, ChatMessage, ChatSummary, HomeData, OrderRow, OrdersData, PlaygroundData, ReviewsData, WhatsappData,
 } from "../src/api";
 import type { Session } from "../src/session";
 import { SAMPLE_VIDEO } from "./sampleVideo";
@@ -35,6 +35,21 @@ const CHATS: ChatSummary[] = [
   { waId: "4", name: "Dev Patel", preview: "Is the brass diya set in stock?", unread: 0, pinned: false, aiMode: "paused", status: "open", at: ago(1500), tags: [] },
   { waId: "5", name: "Kiran Rao", preview: "Order ORD1042 has not arrived", unread: 3, pinned: false, aiMode: "human", status: "open", at: ago(2900), tags: ["delivery"] },
 ];
+
+// More chats than fit on a screen, so the list can be scrolled and its position kept; the ones from the last hours are "today".
+for (let i = 0; i < 34; i++) {
+  CHATS.push({ waId: `10${i}`, name: `Customer ${i + 1}`, preview: i % 3 === 0 ? "Is this in stock?" : "Thank you!", unread: 0, pinned: false, aiMode: "ai", status: "open", at: ago(240 + i * 150), tags: [] });
+}
+
+const ACTIVITY_KINDS = [["order_confirmation", "Order confirmation"], ["order_shipped", "Shipping update"], ["abandoned_cart", "Abandoned cart reminders"], ["review", "Review request"]] as const;
+/** About a week of sent messages, newest first, of every kind and status, so the Activity tabs and paging have something to show. */
+const ACTIVITY: AutomationLog[] = Array.from({ length: 95 }, (_, i) => {
+  const [kind, title] = ACTIVITY_KINDS[i % 4]!;
+  const status = i % 11 === 4 ? "FAILED" : i % 13 === 6 ? "SKIPPED" : i % 7 === 2 ? "QUEUED" : "SENT";
+  const detail = status === "FAILED" ? "Number not on WhatsApp" : status === "SENT" && kind === "review" ? (i % 3 === 0 ? "Read" : "Delivered") : "";
+  return { id: kind === "review" ? `review:${i}` : `log${i}`, kind, title, order: kind === "abandoned_cart" ? `Reminder ${1 + (i % 3)}` : `#${1090 - i}`, to: `9198000${String(10000 + i).slice(-5)}`, status, detail, at: ago(15 + i * 140) };
+});
+const ACTIVITY_PAGE = 30;
 
 const CONTACT: ChatContact = {
   waId: "1", name: "Asha Verma", aiMode: "human", status: "open", archived: false, pinned: true, blocked: false, optedOut: false, tags: ["vip"], notes: "Prefers delivery after 6 pm.",
@@ -121,6 +136,12 @@ const REVIEWS: ReviewsData = {
     { id: "r1", order: "#1038", customer: "Meera Iyer", phone: "+91 90000 11122", product: "Brass Lakshmi and Ganesha Statue Set", more: 1, deliveredAt: ago(5000), estimated: false, ask: { state: "read", source: "auto", at: ago(1200), asks: 1, detail: "" }, blocked: "" },
     { id: "r2", order: "#1036", customer: "Kiran Rao", phone: "+91 96666 55566", product: "Handcrafted Brass Lota", more: 0, deliveredAt: ago(7000), estimated: true, ask: { state: "failed", source: "auto", at: ago(1000), asks: 1, detail: "Number not on WhatsApp" }, blocked: "" },
     { id: "r3", order: "#1035", customer: "Dev Patel", phone: "+91 97777 33344", product: "Brass Elephant Urli", more: 0, deliveredAt: ago(9000), estimated: false, ask: null, blocked: "" },
+    { id: "r4", order: "#1034", customer: "Asha Verma", phone: "+91 98111 22334", product: "Brass Diya Set", more: 0, deliveredAt: ago(10000), estimated: false, ask: { state: "received", source: "auto", at: ago(1500), asks: 1, detail: "" }, blocked: "" },
+    { id: "r5", order: "#1033", customer: "Rhea Shah", phone: "+91 98222 11100", product: "Brass Hanuman Statue", more: 0, deliveredAt: ago(11000), estimated: false, ask: { state: "received", source: "manual", at: ago(2500), asks: 2, detail: "" }, blocked: "" },
+    { id: "r6", order: "#1032", customer: "Tom Mathew", phone: "+91 98333 44455", product: "Brass Bell", more: 2, deliveredAt: ago(12000), estimated: false, ask: { state: "sent", source: "auto", at: ago(300), asks: 1, detail: "" }, blocked: "" },
+    { id: "r7", order: "#1031", customer: "Neha Gupta", phone: "+91 98444 55566", product: "Brass Kalash", more: 0, deliveredAt: ago(13000), estimated: false, ask: { state: "queued", source: "auto", at: ago(10), asks: 1, detail: "" }, blocked: "" },
+    { id: "r8", order: "#1030", customer: "Sam Roy", phone: "+91 98555 66677", product: "Brass Plate", more: 0, deliveredAt: ago(14000), estimated: true, ask: { state: "skipped", source: "auto", at: ago(100), asks: 1, detail: "" }, blocked: "" },
+    { id: "r9", order: "#1029", customer: "Isha Nair", phone: "+91 98666 77788", product: "Brass Ganesha Idol", more: 0, deliveredAt: ago(15000), estimated: false, ask: null, blocked: "" },
   ],
   upcoming: [{ order: "#1041", customer: "Meera Iyer", product: "Brass Lakshmi and Ganesha Statue Set", due: ago(-2000) }],
   batches: [{ batchId: "b1", source: "auto", at: ago(1200), tally: { total: 2, received: 0, read: 1, sent: 0, queued: 0, failed: 1, skipped: 0 }, people: [
@@ -146,7 +167,11 @@ export const fakeApi: Api = {
   mediaUrl: (path) => path,
   downloadTarget: () => ({ url: "https://preview.invalid/api/m/app-download", headers: { Authorization: "Bearer preview" } }),
   unlink: async () => ({ ok: true }),
-  chats: (_t, filter) => { const chats = filter === "unread" ? CHATS.filter((c) => c.unread > 0) : CHATS; return ok({ filter, q: "", total: chats.length, totalUnread: 6, chats }); },
+  chats: (_t, filter) => {
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const chats = filter === "unread" ? CHATS.filter((c) => c.unread > 0) : filter === "today" ? CHATS.filter((c) => new Date(c.at ?? 0) >= midnight) : CHATS;
+    return ok({ filter, q: "", total: chats.length, totalUnread: 6, chats });
+  },
   chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES }),
   shopper: async () => ({
     ok: true,
@@ -186,6 +211,12 @@ export const fakeApi: Api = {
   assistantSave: async () => ({ ok: true, message: "Saved." }),
   automations: () => ok(AUTOMATIONS),
   automationsAction: async () => ({ ok: true, message: "Saved." }),
+  activity: (_t, kind, before) => {
+    const list = kind === "failed" ? ACTIVITY.filter((r) => r.status === "FAILED") : kind === "all" ? ACTIVITY : ACTIVITY.filter((r) => r.kind === kind);
+    const start = before?.startsWith("m") ? Number(before.slice(1)) || 0 : 0;
+    const end = start + ACTIVITY_PAGE;
+    return ok({ kind, items: list.slice(start, end), next: end < list.length ? `m${end}` : null });
+  },
   playground: () => ok(PLAYGROUND),
   playgroundAct: async () => ({ ok: true }),
   reviews: (_t, days) => ok({ ...REVIEWS, days }),

@@ -12,9 +12,9 @@ const native = Platform.OS !== "web";
 /**
  * A thin Polaris-style progress bar. `fraction` is 0 to 1 and the bar glides to each new value. Null means "working, but no idea how far":
  * a short bar then sweeps across the track, so it never looks frozen while the phone connects or prepares the file.
- * With Android's "remove animations" setting on, it jumps and sits still instead.
+ * With Android's "remove animations" setting on, it jumps and sits still instead. `track` is the colour of the empty part: pass a lighter one on a tinted banner, where the default would blend in.
  */
-export function ProgressBar({ fraction, label }: { fraction: number | null; label: string }) {
+export function ProgressBar({ fraction, label, track = color.bgFillSecondary }: { fraction: number | null; label: string; track?: string }) {
   const percent = percentOf(fraction);
   const shown = useRef(new Animated.Value(percent ?? 0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
@@ -52,7 +52,7 @@ export function ProgressBar({ fraction, label }: { fraction: number | null; labe
   return (
     <View
       accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={percent === null ? undefined : { min: 0, max: 100, now: percent }}
-      style={styles.track} onLayout={onLayout}
+      style={[styles.track, { backgroundColor: track }]} onLayout={onLayout}
     >
       {percent === null
         ? <Animated.View style={[styles.fill, { width: segment || "30%", transform: still ? [] : [{ translateX: slide }] }]} />

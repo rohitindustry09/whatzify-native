@@ -3,6 +3,7 @@
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
 import { isPlainVersion, type ReleaseInfo } from "./appVersion";
+import { startOfToday } from "./chatFormat";
 import { SUGGEST_WAIT_MS } from "./suggest";
 export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
 export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
@@ -91,6 +92,11 @@ export type AutomationsData = {
 };
 export type AutomationsResult = ({ ok: true } & AutomationsData) | Failure;
 
+/** One page of the Activity list: every message the automations and review requests sent, newest first. `next` is the marker for the page after, or null on the last. */
+export type ActivityPage = { kind: string; items: AutomationLog[]; next: string | null };
+export type ActivityResult = ({ ok: true } & ActivityPage) | Failure;
+export const ACTIVITY_PAGE = 30;
+
 export type PlaygroundMessage = { id: string; role: "user" | "assistant"; body: string; status: string; createdAt: string };
 export type PlaygroundCartLine = { title: string; variantTitle: string; qty: number; price: string; currency: string; url: string };
 export type PlaygroundData = {
@@ -172,6 +178,8 @@ export type Api = {
   assistantSave: (token: string, fields: SettingsFields) => Promise<SaveResult>;
   automations: (token: string) => Promise<AutomationsResult>;
   automationsAction: (token: string, fields: SettingsFields) => Promise<SaveResult>;
+  /** `before` is the `next` marker of the page before, or null for the newest page. */
+  activity: (token: string, kind: string, before: string | null) => Promise<ActivityResult>;
   playground: (token: string, profile: string) => Promise<PlaygroundResult>;
   playgroundAct: (token: string, fields: PlaygroundFields) => Promise<PlaygroundActResult>;
   reviews: (token: string, days: number | null) => Promise<ReviewsResult>;
@@ -425,7 +433,7 @@ const parseBatch = (v: unknown): ReviewBatch | null => {
 
 const rows = <T>(v: unknown, parse: (item: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(parse).filter((x): x is T => x !== null) : []);
 
-export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }: { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number }): Api {
+export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, now = () => new Date() }: { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number; now?: () => Date }): Api {
   const base = assertSafeBaseUrl(baseUrl);
 
   async function request(path: string, method: "GET" | "POST", payload?: unknown, token?: string, limitMs = timeoutMs): Promise<Raw> {
@@ -505,7 +513,8 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       return raw.status === 200 || raw.status === 401 ? { ok: true } : SERVER; // 401: the server had already signed this phone out
     },
     async chats(token, filter, query) {
-      const raw = await request(`/api/m/chats?f=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}`, "GET", undefined, token);
+      const since = filter === "today" ? `&since=${encodeURIComponent(startOfToday(now()).toISOString())}` : ""; // the server cannot know where this phone's day began
+      const raw = await request(`/api/m/chats?f=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}${since}`, "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;
       if (raw.status === 401) return { ok: false, reason: "unauthorized" };
       if (raw.status !== 200 || raw.body?.ok !== true || !Array.isArray(raw.body.chats)) return SERVER;
@@ -657,6 +666,13 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       };
     },
     automationsAction: (token, fields) => save(token, "/api/m/automations", fields),
+    async activity(token, kind, before) {
+      const raw = await request(`/api/m/activity?kind=${encodeURIComponent(kind)}&limit=${ACTIVITY_PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`, "GET", undefined, token);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status !== 200 || raw.body?.ok !== true || !Array.isArray(raw.body.items)) return SERVER;
+      return { ok: true, kind: str(raw.body.kind, kind), items: rows(raw.body.items, parseLog), next: nullableStr(raw.body.next) };
+    },
     async playground(token, profile) {
       const raw = await request(`/api/m/playground?p=${encodeURIComponent(profile)}`, "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;

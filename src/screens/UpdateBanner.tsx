@@ -2,9 +2,11 @@ import { StyleSheet, View } from "react-native";
 import * as Updates from "expo-updates";
 import type { Api } from "../api";
 import type { UpdateOffer, UpdateStep } from "../appVersion";
-import { Banner, space, Text } from "../ui";
+import { Banner, color, FadeIn, space, Text } from "../ui";
+import { BANNER_STYLES } from "../ui/tones";
 import { ProgressBar } from "../ui/ProgressBar";
-import { percentOf, progressText } from "../progressFormat";
+import { percentOf } from "../progressFormat";
+import { downloadView } from "../updateBannerView";
 import { useAppUpdate } from "../useAppUpdate";
 import { useIdleFor } from "../useIdleFor";
 
@@ -12,14 +14,18 @@ const MB = 1024 * 1024;
 const QUIET_MS = 8000;
 const sizeText = (bytes: number | null): string => (bytes ? ` (${Math.max(1, Math.round(bytes / MB))} MB)` : "");
 
-/** "A new version is available", at the top of Home: download inside the app, then Android's own Install screen. Gone when nothing is newer. */
+/**
+ * "A new version is available", pinned above every page so a download can be watched from anywhere, not only from Home. It downloads inside the app,
+ * then hands the file to Android's own Install screen. Gone when nothing is newer. It lives in LinkedApp, outside the page that slides, so it never
+ * moves with a page, scrolls away, or restarts when you change tabs.
+ */
 export function UpdateBanner({ api, token }: { api: Api; token: string }) {
   const { offer, step, later, start, install } = useAppUpdate(api, token);
   if (!offer) return null;
   return (
-    <View style={styles.wrap}>
+    <FadeIn fill={false} style={styles.wrap}>
       {offer.kind === "restart" ? <RestartBanner later={later} /> : <BuildBanner offer={offer} step={step} later={later} start={start} install={install} />}
-    </View>
+    </FadeIn>
   );
 }
 
@@ -32,39 +38,42 @@ function RestartBanner({ later }: { later: () => void }) {
   );
 }
 
+/** The bar and the one line under it. Downloading and preparing share this exact shape, so the banner keeps its height from the first byte to the installer. */
+function Progress({ fraction, label, note, size }: { fraction: number | null; label: string; note: string; size: string }) {
+  return (
+    <View style={styles.progress}>
+      <ProgressBar fraction={fraction} label={label} track={color.bgSurface} />
+      <View style={styles.meta}>
+        <Text variant="bodySm" tone="subdued" style={styles.note} numberOfLines={1}>{note}</Text>
+        {size ? <Text variant="bodySm" tone="subdued" style={styles.size} numberOfLines={1}>{size}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 function BuildBanner({ offer, step, later, start, install }: { offer: Extract<UpdateOffer, { kind: "download" }>; step: UpdateStep; later: () => void; start: () => void; install: () => void }) {
   const downloading = step.phase === "downloading";
   const percent = step.phase === "downloading" ? percentOf(step.fraction) : null;
   const quiet = useIdleFor(percent, QUIET_MS, downloading); // no new bytes for a while: say so instead of looking frozen
   if (step.phase === "downloading") {
-    const connecting = percent === null;
-    const title = connecting ? `Downloading version ${offer.version}` : `Downloading version ${offer.version} · ${percent}%`;
-    const how = connecting ? (quiet ? "Still connecting to the server…" : "Connecting to the server…") : progressText(step.fraction, offer.sizeBytes);
-    const note = quiet && !connecting ? "Waiting for the connection…" : "Keep the app open until it finishes.";
+    const view = downloadView({ version: offer.version, fraction: step.fraction, sizeBytes: offer.sizeBytes, quiet });
     return (
-      <Banner tone="info" title={title}>
-        <View style={styles.progress}>
-          <ProgressBar fraction={step.fraction} label={`Downloading version ${offer.version}`} />
-          {how ? <Text variant="bodySm" tone="subdued">{how}</Text> : null}
-          <Text variant="bodySm" tone="subdued">{note}</Text>
-        </View>
+      <Banner tone="info" icon="import" title={view.title} trailing={view.percent} live={false}>
+        <Progress fraction={step.fraction} label={view.label} note={view.note} size={view.size} />
       </Banner>
     );
   }
   if (step.phase === "preparing") {
     return (
-      <Banner tone="info" title={`Version ${offer.version} downloaded`}>
-        <View style={styles.progress}>
-          <ProgressBar fraction={null} label="Preparing the update" />
-          <Text variant="bodySm" tone="subdued">Opening Android's installer…</Text>
-        </View>
+      <Banner tone="info" icon="import" title={`Version ${offer.version} downloaded`} trailing="" live={false}>
+        <Progress fraction={null} label="Preparing the update" note="Opening Android's installer…" size="" />
       </Banner>
     );
   }
   if (step.phase === "ready") {
     return (
       <Banner tone="success" title={`Version ${offer.version} is ready to install`} action={{ label: "Install", onPress: install }} secondary={{ label: "Later", onPress: later }}>
-        Confirm on the Android screen that opens. If Android asks, allow Whatzify to install apps. Your link to the store stays.
+        Confirm on the Android screen. If it asks, allow Whatzify to install apps. Your store link stays.
       </Banner>
     );
   }
@@ -76,13 +85,17 @@ function BuildBanner({ offer, step, later, start, install }: { offer: Extract<Up
     );
   }
   return (
-    <Banner tone="info" title={`Version ${offer.version} is available${sizeText(offer.sizeBytes)}`} action={{ label: "Download", onPress: start }} secondary={{ label: "Later", onPress: later }}>
-      {offer.notes || "It downloads here in the app, then Android asks you to confirm the install."}
+    <Banner tone="info" icon="import" title={`Version ${offer.version} is available${sizeText(offer.sizeBytes)}`} action={{ label: "Download", onPress: start }} secondary={{ label: "Later", onPress: later }}>
+      <Text variant="bodyMd" style={styles.notes} numberOfLines={2}>{offer.notes || "It downloads here in the app, then Android asks you to confirm the install."}</Text>
     </Banner>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: space.s400, paddingBottom: space.s200 },
-  progress: { gap: space.s200 },
+  wrap: { paddingHorizontal: space.s400, paddingTop: space.s200 },
+  progress: { gap: space.s150, paddingTop: space.s100 },
+  meta: { flexDirection: "row", alignItems: "center", gap: space.s200 },
+  note: { flex: 1 },
+  notes: { color: BANNER_STYLES.info.ink }, // release notes can be long: two lines here, so the banner stays small on every page
+  size: { textAlign: "right", fontVariant: ["tabular-nums"] }, // takes only the room it needs, so the note beside it keeps the rest
 });

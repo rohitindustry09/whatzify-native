@@ -63,7 +63,7 @@ test("the notice after saving is the server's sentence, or a plain reason", () =
   assert.match(saveNotice({ ok: false, reason: "server" }), /problem/i);
 });
 
-import { askLabel, askTone, playgroundNotice, tallyLine } from "./pageFormat";
+import { askFilters, askLabel, askTone, filterAsked, playgroundNotice, reviewLine, tallyLine } from "./pageFormat";
 test("review ticks and counts read plainly", () => {
   assert.equal(askLabel("read"), "Read");
   assert.equal(askLabel("surprise"), "Not asked");
@@ -78,4 +78,35 @@ test("a practice message that did not go through says why, in plain words", () =
   assert.match(playgroundNotice({ ok: false, reason: "network" }), /took too long/);
   assert.match(playgroundNotice({ ok: false, reason: "unauthorized" }), /signed out/i);
   assert.match(playgroundNotice({ ok: false, reason: "server" }), /problem/i);
+});
+
+test("a delivered order says plainly what happened to its review message", () => {
+  const at = "2026-12-20T09:30:00.000Z";
+  const line = (state: string, source = "auto", asks = 1) => reviewLine({ state, source, at, asks });
+  assert.equal(reviewLine(null), "Review message: not sent yet");
+  assert.equal(line("none"), "Review message: not sent yet");
+  assert.equal(line("queued"), "Review message: waiting to send · Automatic");
+  assert.equal(line("sent"), `Review message: sent · ${shortWhen(at)} · Automatic`);
+  assert.equal(line("received", "manual"), `Review message: delivered · ${shortWhen(at)} · Manual`);
+  assert.equal(line("read"), `Review message: read · ${shortWhen(at)} · Automatic`);
+  assert.equal(line("failed"), `Review message: failed to send · ${shortWhen(at)} · Automatic`);
+  assert.equal(line("skipped"), `Review message: skipped · ${shortWhen(at)} · Automatic`);
+  assert.equal(line("received", "auto", 2), `Review message: delivered · ${shortWhen(at)} · Automatic · asked 2 times`);
+  assert.equal(reviewLine({ state: "sent", source: "auto", at: "", asks: 1 }), "Review message: sent · Automatic");
+});
+
+test("the review status tabs show only the states that have orders, each with its count", () => {
+  const rows = [{ ask: null }, { ask: { state: "none" } }, { ask: { state: "received" } }, { ask: { state: "read" } }, { ask: { state: "received" } }, { ask: { state: "failed" } }];
+  assert.deepEqual(askFilters(rows), [
+    { key: "all", label: "All (6)" }, { key: "none", label: "Not asked (2)" }, { key: "received", label: "Delivered (2)" }, { key: "read", label: "Read (1)" }, { key: "failed", label: "Failed (1)" },
+  ]);
+  assert.deepEqual(askFilters([]), [{ key: "all", label: "All (0)" }]);
+});
+
+test("choosing a review status shows only those orders, and a status that has gone falls back to all", () => {
+  const rows = [{ id: 1, ask: null }, { id: 2, ask: { state: "received" } }, { id: 3, ask: { state: "read" } }, { id: 4, ask: { state: "received" } }];
+  assert.deepEqual(filterAsked(rows, "received").map((r) => r.id), [2, 4]);
+  assert.deepEqual(filterAsked(rows, "none").map((r) => r.id), [1]);
+  assert.deepEqual(filterAsked(rows, "all").map((r) => r.id), [1, 2, 3, 4]);
+  assert.deepEqual(filterAsked(rows, "failed").map((r) => r.id), [1, 2, 3, 4], "no failed orders any more, so everything is shown");
 });

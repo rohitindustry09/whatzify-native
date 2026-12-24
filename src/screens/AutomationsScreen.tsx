@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Card, CardTitle, FilterPills, SwitchRow, Tabs, Text, TextField, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import { KeyboardLift } from "../KeyboardLift";
-import type { Api, AutomationCart, AutomationLog, AutomationRule, AutomationsData } from "../api";
+import type { Api, AutomationCart, AutomationRule, AutomationsData } from "../api";
 import { DELAY_UNITS, checkReminders, hourText, rowsFromMinutes, type DelayUnit, type ReminderRow } from "../cartTimes";
 import { pairMessage } from "../messages";
-import { saveNotice, shortWhen } from "../pageFormat";
+import { saveNotice } from "../pageFormat";
+import { pageKey, recall, remember, useRemembered } from "../screenCache";
 import { CART_SAMPLE, storeNameOf } from "../templatePreview";
 import { WhatsAppPreview } from "./WhatsAppPreview";
 import type { Session } from "../session";
-import { Header, LoadState, Notice, Pill, type Load } from "./parts";
+import { Header, LoadState, Notice, type Load } from "./parts";
+import { ActivityList } from "./ActivityList";
 import { CardsSkeleton } from "../ui/skeletons";
 import { dockPad } from "./dock";
 
@@ -17,13 +19,16 @@ type Tab = "orders" | "cart" | "chat" | "audience" | "activity";
 const TAB_LABELS: Record<Tab, string> = { orders: "Order messages", cart: "Cart reminders", chat: "Chat messages", audience: "Who receives", activity: "Activity" };
 /** The Cart reminders tab only appears when the server offers it, so an older server never shows a tab that cannot save. */
 const tabsFor = (hasCart: boolean): readonly TabItem[] => (Object.keys(TAB_LABELS) as Tab[]).filter((k) => k !== "cart" || hasCart).map((key) => ({ key, label: TAB_LABELS[key] }));
-type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
+const TAB_KEY = pageKey("automations", "tab"); // kept so coming back from a chat opened from Activity finds the same tab
+const DATA_KEY = pageKey("automations", "data");
+type Props = { api: Api; session: Session; onBack: () => void; onOpenChat: (waId: string) => void; onSignedOut: (notice: string) => void };
 
 /** The order messages, the chat wording, who gets them, and what was sent. Sending a test to a typed number stays in Shopify admin. */
-export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) {
-  const [data, setData] = useState<AutomationsData | null>(null);
-  const [load, setLoad] = useState<Load>("loading");
-  const [tab, setTab] = useState<Tab>("orders");
+export function AutomationsScreen({ api, session, onBack, onOpenChat, onSignedOut }: Props) {
+  const [data, setData] = useRemembered<AutomationsData>(DATA_KEY);
+  const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
+  const [tab, setTabState] = useState<Tab>(() => recall<Tab>(TAB_KEY) ?? "orders");
+  const setTab = (next: Tab) => { remember(TAB_KEY, next); setTabState(next); };
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
@@ -33,18 +38,20 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
     if (result.ok) { setData(result); setLoad("ready"); return; }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
     setLoad(result.reason === "network" ? "offline" : "problem");
-  }, [api, session.token, onSignedOut]);
+  }, [api, session.token, onSignedOut, setData]);
   useEffect(() => { void fetchData(); }, [fetchData]);
 
-  const submit = async (fields: Record<string, string>) => {
-    if (working.current) return;
+  /** Sends one change to the server. True when it went through. */
+  const submit = async (fields: Record<string, string>): Promise<boolean> => {
+    if (working.current) return false;
     working.current = true;
     setBusy(true);
     try {
       const result = await api.automationsAction(session.token, fields);
-      if (!result.ok && result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
+      if (!result.ok && result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return false; }
       setNotice({ text: saveNotice(result), ok: result.ok });
       if (result.ok) await fetchData();
+      return result.ok;
     } finally {
       working.current = false;
       setBusy(false);
@@ -60,7 +67,9 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
       <Tabs items={tabsFor(data?.cart != null)} selected={tab} onSelect={(key) => setTab(key as Tab)} />
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => { setLoad("loading"); void fetchData(); }} skeleton={<CardsSkeleton cards={3} lines={3} />} />}>
-        {data === null ? null : (
+        {data === null ? null : tab === "activity" ? (
+          <ActivityList api={api} session={session} busy={busy} onRetry={(id) => submit({ intent: "retry", logId: id })} onOpenChat={onOpenChat} onSignedOut={onSignedOut} />
+        ) : (
         <KeyboardLift style={styles.fill}>
           <ScrollView contentContainerStyle={[styles.body, dockPad]} keyboardShouldPersistTaps="handled">
             {tab === "orders" ? data.rules.map((r) => <RuleCard key={`${r.kind}${r.enabled}${r.template}`} rule={r} store={store} busy={busy} onSave={(fields) => void submit({ intent: "save", kind: r.kind, ...fields })} />) : null}
@@ -72,7 +81,6 @@ export function AutomationsScreen({ api, session, onBack, onSignedOut }: Props) 
               </>
             ) : null}
             {tab === "audience" ? <AudienceCard key={`${data.audience.mode}${data.audience.numbersText}${data.audience.applyToChat}`} audience={data.audience} busy={busy} onSave={(fields) => void submit({ intent: "audience", ...fields })} /> : null}
-            {tab === "activity" ? <Activity logs={data.logs} busy={busy} onRetry={(id) => void submit({ intent: "retry", logId: id })} /> : null}
           </ScrollView>
         </KeyboardLift>
         )}
@@ -208,27 +216,6 @@ function AudienceCard({ audience, busy, onSave }: { audience: AutomationsData["a
   );
 }
 
-function Activity({ logs, busy, onRetry }: { logs: AutomationLog[]; busy: boolean; onRetry: (id: string) => void }) {
-  if (logs.length === 0) return <Text tone="subdued" style={styles.empty}>Nothing sent yet.</Text>;
-  return (
-    <>
-      {logs.map((l) => (
-        <Card key={l.id}>
-          <View style={styles.row}>
-            <Text variant="bodyMd" weight="semibold" style={styles.flex}>{l.title}{l.order ? ` · ${l.order}` : ""}</Text>
-            <Pill tone={l.status === "SENT" ? "ok" : l.status === "FAILED" ? "bad" : "warn"}>{l.status.toLowerCase()}</Pill>
-          </View>
-          <Text variant="bodySm" tone="subdued">{shortWhen(l.at)}{l.to ? ` · +${l.to}` : ""}</Text>
-          {l.detail ? <Text variant="bodySm" tone="subdued">{l.detail}</Text> : null}
-          {l.status === "FAILED" ? (
-            <Button disabled={busy} onPress={() => dialog("Send this message again?", "The customer will get the same message.", [{ text: "Cancel", style: "cancel" }, { text: "Send", onPress: () => onRetry(l.id) }])}>Send again</Button>
-          ) : null}
-        </Card>
-      ))}
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: color.bg },
   body: { padding: space.s400, gap: space.s300 },
@@ -238,5 +225,4 @@ const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: color.border },
   reminder: { gap: space.s200 },
   amount: { width: 76 },
-  empty: { textAlign: "center", marginTop: space.s800 },
 });

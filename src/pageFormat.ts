@@ -66,6 +66,38 @@ const ASK_LABELS: Record<string, string> = { none: "Not asked", queued: "Waiting
 export const askLabel = (state: string): string => ASK_LABELS[state] ?? "Not asked";
 export const askTone = (state: string): Tone => (state === "read" ? "ok" : state === "sent" || state === "received" ? "info" : state === "failed" ? "bad" : state === "queued" ? "warn" : "plain");
 
+const REVIEW_LINE: Record<string, string> = { queued: "waiting to send", sent: "sent", received: "delivered", read: "read", failed: "failed to send", skipped: "skipped" };
+
+/** What happened to the review message of a delivered order, as one line: the state, when, and whether it went out automatically. */
+export function reviewLine(ask: { state: string; source: string; at: string; asks: number } | null): string {
+  const word = ask ? REVIEW_LINE[ask.state] : undefined;
+  if (!ask || !word) return "Review message: not sent yet";
+  const parts = [`Review message: ${word}`];
+  const when = ask.at ? shortWhen(ask.at) : "never";
+  if (ask.state !== "queued" && when !== "never") parts.push(when);
+  parts.push(ask.source === "manual" ? "Manual" : "Automatic");
+  if (ask.asks > 1) parts.push(`asked ${ask.asks} times`);
+  return parts.join(" · ");
+}
+
+const ASK_FILTER_ORDER = ["none", "queued", "sent", "received", "read", "failed", "skipped"] as const;
+const ASK_FILTER_LABELS: Record<string, string> = { none: "Not asked", queued: "Waiting", sent: "Sent", received: "Delivered", read: "Read", failed: "Failed", skipped: "Skipped" };
+type AskRow = { ask: { state: string } | null };
+const askKey = (row: AskRow): string => (row.ask !== null && ASK_FILTER_ORDER.includes(row.ask.state as (typeof ASK_FILTER_ORDER)[number]) ? row.ask.state : "none");
+
+/** The status tabs for a list of delivered orders: All, then only the states that have orders, each with how many. */
+export function askFilters(rows: readonly AskRow[]): { key: string; label: string }[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(askKey(row), (counts.get(askKey(row)) ?? 0) + 1);
+  return [{ key: "all", label: `All (${rows.length})` }, ...ASK_FILTER_ORDER.filter((k) => counts.has(k)).map((k) => ({ key: k, label: `${ASK_FILTER_LABELS[k]} (${counts.get(k)})` }))];
+}
+
+/** The orders with the chosen status. A status nobody has any more shows everything, so the list is never empty by accident. */
+export function filterAsked<T extends AskRow>(rows: readonly T[], key: string): T[] {
+  if (key === "all" || !rows.some((r) => askKey(r) === key)) return [...rows];
+  return rows.filter((r) => askKey(r) === key);
+}
+
 /** "5 people · 3 read · 1 failed": only the counts that are not zero. */
 export function tallyLine(t: { total: number; read: number; received: number; sent: number; queued: number; failed: number; skipped: number }): string {
   const parts = [`${t.total} ${t.total === 1 ? "person" : "people"}`];

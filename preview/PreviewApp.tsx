@@ -58,7 +58,7 @@ function useScreens(api: Api): Record<string, Screen> {
     whatsapp: { tab: "whatsapp", render: () => <WhatsappScreen api={api} session={session} onSignedOut={noop} /> },
     more: { tab: "more", render: () => <MoreScreen shop={session.shop} onOpen={noop} /> },
     assistant: { tab: "more", render: () => <AssistantScreen api={api} session={session} onBack={noop} onSignedOut={noop} /> },
-    automations: { tab: "more", render: () => <AutomationsScreen api={api} session={session} onBack={noop} onSignedOut={noop} /> },
+    automations: { tab: "more", render: () => <AutomationsScreen api={api} session={session} onBack={noop} onOpenChat={noop} onSignedOut={noop} /> },
     reviews: { tab: "more", render: () => <ReviewsScreen api={api} session={session} onBack={noop} onSignedOut={noop} /> },
     playground: { tab: "more", render: () => <PlaygroundScreen api={api} session={session} onBack={noop} onSignedOut={noop} /> },
     status: { tab: "more", render: () => (

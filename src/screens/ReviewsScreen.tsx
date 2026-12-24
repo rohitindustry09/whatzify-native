@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import type { Api, ReviewBatch, ReviewRowData, ReviewUpcoming, ReviewsData } from "../api";
 import { pairMessage } from "../messages";
-import { askLabel, askTone, periodName, saveNotice, shortWhen, tallyLine } from "../pageFormat";
+import { askFilters, askLabel, askTone, filterAsked, periodName, reviewLine, saveNotice, shortWhen, tallyLine } from "../pageFormat";
 import type { Session } from "../session";
 import { Banner, Button, Card, FilterPills, Tabs, Text, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import { Header, LoadState, Notice, Pill, Stat, type Load } from "./parts";
@@ -21,6 +21,7 @@ type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (not
 export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   const [days, setDays] = useState<number | null>(30);
   const [tab, setTab] = useState<Tab>("delivered");
+  const [askKey, setAskKey] = useState("all"); // which review-message status is chosen on the Delivered tab
   const [data, setData] = useState<ReviewsData | null>(() => recall<ReviewsData>(pageKey("reviews", 30)));
   const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
@@ -66,7 +67,9 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   ]);
 
   const current = data !== null && data.days === days ? data : null; // rows for another period are never shown under this one
-  const items: Item[] = current === null ? [] : tab === "delivered" ? current.rows.map((v) => ({ t: "row", key: v.id, v }))
+  const statusPills = current === null ? [] : askFilters(current.rows);
+  const chosenAsk = statusPills.some((p) => p.key === askKey) ? askKey : "all"; // a status nobody has any more falls back to All
+  const items: Item[] = current === null ? [] : tab === "delivered" ? filterAsked(current.rows, chosenAsk).map((v) => ({ t: "row", key: v.id, v }))
     : tab === "coming" ? current.upcoming.map((v) => ({ t: "up", key: v.order, v })) : current.batches.map((v) => ({ t: "batch", key: v.batchId, v }));
 
   const asked = current ? current.rows.filter((r) => r.ask !== null && r.ask.state !== "none").length : 0;
@@ -92,6 +95,7 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
       ) : null}
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {tab === "delivered" ? <FilterPills items={PERIOD_PILLS} selected={String(days)} onSelect={(key) => setDays(key === "null" ? null : Number(key))} /> : null}
+      {tab === "delivered" ? <FilterPills items={statusPills} selected={chosenAsk} onSelect={setAskKey} /> : null}
     </View>
   );
 
@@ -127,6 +131,7 @@ function RowCard({ row }: { row: ReviewRowData }) {
       </View>
       <Text variant="bodySm" tone="subdued">{row.product}{row.more > 0 ? ` + ${row.more} more` : ""}</Text>
       <Text variant="bodySm" tone="subdued">Delivered {shortWhen(row.deliveredAt)}{row.estimated ? " (estimated)" : ""}{row.phone ? ` · ${row.phone}` : ""}</Text>
+      <Text variant="bodySm" weight="medium">{reviewLine(row.ask)}</Text>
       {row.blocked ? <View style={styles.start}><Pill tone="warn">{row.blocked}</Pill></View> : null}
       {row.ask?.detail ? <Text variant="bodySm" tone="subdued">{row.ask.detail}</Text> : null}
     </Card>

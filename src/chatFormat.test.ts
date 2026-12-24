@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatCountLabel, modeLabel, stampOf } from "./chatFormat";
+import { chatCountLabel, modeLabel, stampOf, startOfToday } from "./chatFormat";
 
 const NOW = new Date(2026, 11, 15, 18, 30);
 
@@ -45,4 +45,18 @@ test("a damaged number never shows as NaN or a negative count", () => {
   assert.equal(chatCountLabel("all", Number.NaN, 0, false), "No chats yet");
   assert.equal(chatCountLabel("all", -3, 0, false), "No chats yet");
   assert.equal(chatCountLabel("all", 12.9, 12, false), "12 chats");
+});
+
+test("the Today tab counts today's chats in words", () => {
+  assert.equal(chatCountLabel("today", 5, 5, false), "5 chats today");
+  assert.equal(chatCountLabel("today", 1, 1, false), "1 chat today");
+  assert.equal(chatCountLabel("today", 0, 0, false), "No chats today");
+  assert.equal(chatCountLabel("today", 4, 4, true), "4 chats found");
+});
+
+test("today starts at this phone's own midnight, not the server's", () => {
+  const afternoon = new Date(2026, 11, 24, 15, 30, 12);
+  assert.equal(startOfToday(afternoon).getTime(), new Date(2026, 11, 24, 0, 0, 0, 0).getTime());
+  assert.equal(startOfToday(new Date(2026, 11, 24, 0, 0, 0, 0)).getTime(), new Date(2026, 11, 24).getTime());
+  assert.equal(startOfToday(new Date(2026, 11, 24, 23, 59, 59, 999)).getTime(), new Date(2026, 11, 24).getTime());
 });

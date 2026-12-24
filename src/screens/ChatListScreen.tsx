@@ -9,11 +9,12 @@ import { Avatar, Badge, Button, Icon, IconButton, Row, SearchField, Tabs, Text, 
 import { pageKey, recall, remember } from "../screenCache";
 import { ListSkeleton } from "../ui/skeletons";
 import { usePulse } from "../usePulse";
+import { useScrollMemory } from "../useScrollMemory";
 import { Header } from "./parts";
 import { dockPad } from "./dock";
 
 const FILTERS: readonly { key: string; label: string }[] = [
-  { key: "all", label: "All" }, { key: "unread", label: "Unread" }, { key: "human", label: "Needs human" }, { key: "ai", label: "AI" },
+  { key: "all", label: "All" }, { key: "today", label: "Today" }, { key: "unread", label: "Unread" }, { key: "human", label: "Needs human" }, { key: "ai", label: "AI" },
   { key: "pinned", label: "Pinned" }, { key: "resolved", label: "Resolved" }, { key: "archived", label: "Archived" },
 ];
 const SEARCH_DEBOUNCE_MS = 300;
@@ -36,6 +37,7 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0); // only the newest request may change the screen
   const hasData = useRef(data !== null);
+  const scroll = useScrollMemory<ChatSummary>(pageKey("scroll", "chats", filter, query)); // opening a chat and coming back lands where you were, not at the top
   const setFilter = (next: string) => onViewChange({ filter: next, typed });
   const setTyped = (next: string) => onViewChange({ filter, typed: next });
 
@@ -89,12 +91,15 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
       >
         {data !== null && !stale ? (
         <FlatList
-          style={styles.list}
+          ref={scroll.ref}
+          {...scroll.props}
+          style={[styles.list, scroll.covered && styles.covered]}
+          initialNumToRender={scroll.covered ? data.chats.length : undefined} // coming back: every row is drawn at once, so the list is tall enough to jump to where you were
           data={data.chats}
           keyExtractor={(c) => c.waId}
           renderItem={({ item }) => <ChatRow chat={item} onPress={() => onOpen(item.waId, item.name)} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchList(true); }} tintColor={color.icon} />}
-          ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No chats match your search." : "No chats here yet."}</Text>}
+          ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No chats match your search." : filter === "today" ? "No chats have come in today yet." : "No chats here yet."}</Text>}
           contentContainerStyle={[data.chats.length === 0 ? styles.fill : null, dockPad]}
         />
         ) : null}
@@ -125,6 +130,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: color.bg },
   search: { paddingHorizontal: space.s400, paddingBottom: space.s300 },
   list: { backgroundColor: color.bgSurface },
+  covered: { opacity: 0 }, // while the list jumps back to where you were, so the jump is never seen
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s400 },
   centerText: { textAlign: "center" },
   empty: { marginTop: space.s800, textAlign: "center" },

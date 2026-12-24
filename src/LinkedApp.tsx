@@ -15,6 +15,7 @@ import { ReviewsScreen } from "./screens/ReviewsScreen";
 import { OrdersScreen } from "./screens/OrdersScreen";
 import { StatusScreen } from "./screens/StatusScreen";
 import { TabBar, type Tab } from "./screens/TabBar";
+import { UpdateBanner } from "./screens/UpdateBanner";
 import { WhatsappScreen } from "./screens/WhatsappScreen";
 import type { Session } from "./session";
 import { photoCache } from "./photoCache";
@@ -57,7 +58,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
       if (screen === null) return;
       setView({ name: "tab" });
       setMore(null);
-      setTab(screen === "update" ? "home" : "chats"); // the update notice lives at the top of Home
+      setTab(screen === "update" ? "home" : "chats"); // the update notice sits above every page; Home is just where the app opens
       if (screen === "update") requestUpdateCheck();
     };
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => open(response.notification.request.content.data));
@@ -83,6 +84,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   }, [view.name, tab, more]);
 
   const openChat = (waId: string, name?: string) => { setTab("chats"); setView({ name: "chat", waId, name_: name }); }; // back from it lands on the chat list
+  const openChatHere = (waId: string, name?: string) => setView({ name: "chat", waId, name_: name }); // from Activity: the tab stays, so back lands on Activity and not on the chat list
   const closeSub = () => setMore(null);
 
   const page = (() => {
@@ -92,7 +94,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
     if (tab === "whatsapp") return <WhatsappScreen api={api} session={session} onSignedOut={onSignedOut} />;
     if (more === null) return <MoreScreen shop={session.shop} onOpen={setMore} />;
     if (more === "assistant") return <AssistantScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
-    if (more === "automations") return <AutomationsScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
+    if (more === "automations") return <AutomationsScreen api={api} session={session} onBack={closeSub} onOpenChat={openChatHere} onSignedOut={onSignedOut} />;
     if (more === "reviews") return <ReviewsScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
     if (more === "playground") return <PlaygroundScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
     return <StatusScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} onUnlink={onUnlink} />;
@@ -101,6 +103,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   const pageRoute: Route = { key: tab === "more" ? `more:${more ?? "menu"}` : tab, group: tab, depth: tab === "more" && more !== null ? 1 : 0, order: TAB_ORDER[tab] };
   const pages = (
     <View style={styles.fill}>
+      <UpdateBanner api={api} token={session.token} />
       <SlideStage route={pageRoute}>{page}</SlideStage>
       <TabBar current={tab} onSelect={(next) => { setMore(null); setTab(next); }} />
     </View>

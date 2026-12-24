@@ -609,3 +609,47 @@ test("a chat id with odd characters is safely escaped in the address", async () 
   await api.suggest("t", "1234@lid+5");
   assert.equal(calls[0]?.url, `${BASE}/api/m/chats/1234%40lid%2B5/suggest`);
 });
+
+// ---- Today and Activity ---------------------------------------------------------------------------------------------------
+
+test("the Today tab sends where this phone's day began, and no other tab does", async () => {
+  const seen: string[] = [];
+  const fixed = new Date(2026, 11, 24, 15, 30);
+  const mk = () => createApi({ baseUrl: BASE, now: () => fixed, timeoutMs: 1000, fetchFn: (async (url: string | URL | Request) => { seen.push(String(url)); return json(200, { ok: true, filter: "today", q: "", total: 0, totalUnread: 0, chats: [] }); }) as typeof fetch });
+  await mk().chats("wzm_x", "today", "");
+  await mk().chats("wzm_x", "all", "");
+  assert.equal(seen[0], `${BASE}/api/m/chats?f=today&q=&since=${encodeURIComponent(new Date(2026, 11, 24).toISOString())}`);
+  assert.equal(seen[1], `${BASE}/api/m/chats?f=all&q=`);
+});
+
+test("an Activity page is asked for by kind and marker with the token in the header, and its rows are read safely", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, kind: "order_shipped", next: "2026-12-20T09:00:00.000Z|abc", items: [
+    { id: "1", kind: "order_shipped", title: "Shipping update", order: "TB-1", to: "919800000001", status: "SENT", detail: "", at: "2026-12-24T06:00:00.000Z" },
+    { id: "review:2", kind: "review", title: "Review request", order: "TB-2", to: "919800000002", status: "SENT", detail: "Delivered", at: "2026-12-23T06:00:00.000Z" },
+    { nonsense: true }, "text", null,
+  ] }));
+  const result = await api.activity("wzm_secret", "order_shipped", "2026-12-21T09:00:00.000Z|xyz");
+  assert.equal(calls[0]?.url, `${BASE}/api/m/activity?kind=order_shipped&limit=30&before=${encodeURIComponent("2026-12-21T09:00:00.000Z|xyz")}`);
+  assert.equal((calls[0]?.init.headers as Record<string, string>).Authorization, "Bearer wzm_secret");
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.items.map((i) => i.id), ["1", "review:2"]);
+    assert.equal(result.next, "2026-12-20T09:00:00.000Z|abc");
+    assert.equal(result.kind, "order_shipped");
+  }
+});
+
+test("the first Activity page has no marker, and a last page has no next", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, kind: "all", next: null, items: [] }));
+  const result = await api.activity("wzm_x", "all", null);
+  assert.equal(calls[0]?.url, `${BASE}/api/m/activity?kind=all&limit=30`);
+  assert.deepEqual(result, { ok: true, kind: "all", items: [], next: null });
+});
+
+test("Activity failures are told apart: signed out, no connection, and a server problem or an answer that is not Activity", async () => {
+  assert.deepEqual(await apiWith(() => json(401, { ok: false })).api.activity("wzm_x", "all", null), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("offline"); }).api.activity("wzm_x", "all", null), { ok: false, reason: "network" });
+  assert.deepEqual(await apiWith(() => json(500, { ok: false })).api.activity("wzm_x", "all", null), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.activity("wzm_x", "all", null), { ok: false, reason: "server" });
+  assert.deepEqual(await apiWith(() => new Response("<html>", { status: 200 })).api.activity("wzm_x", "all", null), { ok: false, reason: "server" });
+});

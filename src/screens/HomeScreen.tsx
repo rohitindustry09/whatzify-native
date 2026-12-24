@@ -7,7 +7,6 @@ import type { Session } from "../session";
 import { stripWhatsapp } from "../whatsappFormat";
 import { Avatar, Badge, Card, CardTitle, Row, Text, color, space, Swap } from "../ui";
 import { ConnectionCard } from "./ConnectionCard";
-import { UpdateBanner } from "./UpdateBanner";
 import { usePulse } from "../usePulse";
 import { Header, LoadState, Notice, Stat, type Load } from "./parts";
 import { useRemembered } from "../screenCache";
@@ -46,7 +45,6 @@ export function HomeScreen({ api, session, onOpenChat, onOpenWhatsapp, onSignedO
   return (
     <View style={styles.fill}>
       <Header title="Home" subtitle={session.shop} />
-      <UpdateBanner api={api} token={session.token} />
       {data !== null && (load === "offline" || load === "problem") ? <Notice text="Could not refresh. Showing the last data." tone="warn" /> : null}
       <Swap ready={data !== null} fallback={<LoadState load={load} onRetry={() => void fetchHome(false)} skeleton={<HomeSkeleton />} />}>
         {data === null ? null : (
