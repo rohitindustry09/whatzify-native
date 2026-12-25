@@ -44,7 +44,7 @@ function Photo({ media, url }: Props) {
   // The empty square stays until the phone has its own copy, then the photo shows from the phone itself.
   return (
     <>
-      <Pressable onPress={() => (uri ? setOpen(true) : undefined)} accessibilityRole="imagebutton" accessibilityLabel="Photo from the customer. Tap to open it full screen">
+      <Pressable onPress={() => (uri ? setOpen(true) : undefined)} accessibilityRole="imagebutton" accessibilityLabel="Photo. Tap to open it full screen">
         <View style={styles.photo}>
           {uri ? <Image source={{ uri }} style={styles.photoImage} resizeMode="cover" onError={broken} /> : null}
         </View>

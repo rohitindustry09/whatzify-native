@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, FONT_FAMILY, Icon, Text, color, radius, space, typeScale, TOUCH } from "../ui";
 import { MAX_REPLY_CHARS } from "../chatActions";
 import { SuggestTray, type Suggestion } from "./SuggestTray";
@@ -15,6 +15,8 @@ type Props = {
   busy: boolean;
   notice: string | null;
   aiWillPause: boolean; // replying takes over from the AI, so say so before it happens
+  /** The picture copied last on this phone: a small thumbnail beside Send that opens it for a look before sending. */
+  copied?: { uri: string | null; onOpen: () => void } | null;
   /** The sparkle: the AI drafts a reply for you to read first. Hidden when there is nothing to answer or this is a private note. */
   suggest?: { available: boolean; loading: boolean; result: Suggestion | null; error: string | null; onAsk: () => void; onUse: (text: string) => void; onClose: () => void };
 };
@@ -22,7 +24,7 @@ type Props = {
 const LIMIT_WARNING_SHARE = 0.9;
 
 /** The box at the bottom of a chat: write a reply to the customer. A private note (only you and your team see it) is chosen from the chat's ⋯ menu, and the box says so while it is on. */
-export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, suggest }: Props) {
+export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, copied, suggest }: Props) {
   const reply = mode === "reply";
   const sparkle = reply && suggest?.available === true;
   const over = draft.length > MAX_REPLY_CHARS;
@@ -63,6 +65,14 @@ export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy,
             accessibilityLabel={reply ? "Reply to the customer" : "Private note"}
             style={[styles.input, !reply && styles.inputNote]}
           />
+          {reply && copied ? (
+            <Pressable
+              onPress={copied.onOpen} disabled={busy} accessibilityRole="button" accessibilityLabel="Send the picture you copied"
+              style={({ pressed }) => [styles.copied, pressed && styles.copiedPressed]}
+            >
+              {copied.uri ? <Image source={{ uri: copied.uri }} style={styles.copiedImage} resizeMode="cover" /> : <Icon name="image" size={20} tint={color.icon} />}
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={onSend}
             disabled={!sendable}
@@ -94,6 +104,9 @@ const styles = StyleSheet.create({
   },
   inputNote: { backgroundColor: color.bubbleNote },
   send: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.bgFillBrand },
+  copied: { width: TOUCH, height: TOUCH, borderRadius: radius.r300, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: color.inputBgSurface, borderColor: color.border, borderWidth: 1 },
+  copiedPressed: { opacity: 0.7 },
+  copiedImage: { width: "100%", height: "100%" },
   sparkle: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.inputBgSurface, borderColor: color.border, borderWidth: 1 },
   sparklePressed: { backgroundColor: color.bgSurfaceHover },
   sendOff: { backgroundColor: color.bgFillDisabled },

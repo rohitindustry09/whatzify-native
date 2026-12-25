@@ -3,7 +3,7 @@ import { BackHandler, FlatList, Platform, Pressable, StyleSheet, View } from "re
 import { Avatar, Banner, Button, Icon, IconButton, RichText, Text, color, radius, space, dialog, Swap, SlideOver } from "../ui";
 import { CustomerScreen } from "./CustomerScreen";
 import { KeyboardLift } from "../KeyboardLift";
-import type { Api, ChatContact, ChatMessage, PhoneAction } from "../api";
+import type { ActResult, Api, ChatContact, ChatMessage, PhoneAction } from "../api";
 import { actionNotice, canSend, menuFor, type MenuItem } from "../chatActions";
 import { modeLabel, stampOf } from "../chatFormat";
 import { captionOf } from "../mediaFormat";
@@ -20,6 +20,9 @@ import { canTranslate } from "../translate";
 import type { TranslationState } from "../translationState";
 import { useTranslations } from "../useTranslations";
 import { useSuggest } from "../useSuggest";
+import { useCopiedPicture } from "../useCopiedPicture";
+import { UNREADABLE, base64Of, markOf, pictureProblem } from "../copiedPicture";
+import { PictureSheet } from "./PictureSheet";
 import { canSuggest } from "../suggest";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
@@ -61,6 +64,8 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const translations = useTranslations(api, session.token, onSignedOut); // English versions of messages: kept only while this chat is open
+  const [picture, setPicture] = useState<string | null>(null); // the copied picture being looked at before it is sent
+  const copiedPicture = useCopiedPicture(load === "ready" && contact !== null && !contact.blocked);
   const suggestion = useSuggest(api, session.token, waId, onSignedOut); // the sparkle: an AI-drafted reply, kept only until you use or close it
   const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
@@ -85,26 +90,28 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   usePulse(api, session.token, () => void fetchChat(true), (reason) => { if (reason === "unauthorized") onSignedOut(pairMessage({ ok: false, reason })); });
 
   /** Does one action, one at a time. Returns true when the server did it. */
-  const run = useCallback(async (action: PhoneAction): Promise<boolean> => {
+  const attempt = useCallback(async (kind: PhoneAction["type"], call: () => Promise<ActResult>): Promise<boolean> => {
     if (busyNow.current) { setNotice(BUSY_NOTICE); return false; }
     busyNow.current = true; setBusy(true); setNotice(null);
-    let toSend: PhoneAction = action;
-    if (CREATES.has(action.type)) {
-      const key = keyOf(action);
-      if (pending.current?.key !== key) pending.current = { key, id: newId() }; // the same text again is a retry: it keeps its id
-      toSend = { ...action, requestId: pending.current.id } as PhoneAction;
-    }
     try {
-      const result = await api.act(session.token, waId, toSend);
+      const result = await call();
       if (result.ok) { pending.current = null; void fetchChat(true); return true; }
       if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return false; }
-      setNotice(actionNotice(result, action.type));
+      setNotice(actionNotice(result, kind));
       if (result.reason !== "not_found") void fetchChat(true); // show what the server really has, for example a message saved as not sent
       return false;
     } finally {
       busyNow.current = false; setBusy(false);
     }
-  }, [api, session.token, waId, fetchChat, onSignedOut]);
+  }, [fetchChat, onSignedOut]);
+
+  /** The same thing again is a retry: it keeps its id, so the server never does it twice. */
+  const idFor = (key: string): string => {
+    if (pending.current?.key !== key) pending.current = { key, id: newId() };
+    return pending.current.id;
+  };
+  const run = (action: PhoneAction) => attempt(action.type, () =>
+    api.act(session.token, waId, CREATES.has(action.type) ? ({ ...action, requestId: idFor(keyOf(action)) } as PhoneAction) : action));
 
   // Opening a chat reads it: the unread count goes to zero here and in the Shopify app. Once per count and newest message, so a
   // message that arrives right after is read as well, and a failed attempt is tried again at the next refresh.
@@ -125,6 +132,24 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
     const text = draft;
     const sent = await run({ type: composerMode === "reply" ? "send" : "note", text });
     if (sent) { list.current?.scrollToOffset({ offset: 0, animated: false }); setDrafts((current) => (current[composerMode] === text ? { ...current, [composerMode]: "" } : current)); } // not cleared if you already started a new message
+  };
+
+  // The picture you copied: opened for a look first, then sent with an optional caption.
+  const openCopied = async () => {
+    const uri = await copiedPicture.open();
+    const problem = uri ? pictureProblem(uri) : UNREADABLE;
+    if (problem || !uri) { setNotice(problem ?? UNREADABLE); return; }
+    setNotice(null); setPicture(uri);
+  };
+  const closePicture = () => { copiedPicture.settle(picture); setPicture(null); setNotice(null); };
+  const sendPicture = async (caption: string) => {
+    const image = picture ? base64Of(picture) : null;
+    if (!picture || !image) return;
+    const sent = await attempt("send", () => api.sendPicture(session.token, waId, { image, caption, requestId: idFor(`picture:${markOf(picture)}:${caption}`) }));
+    if (!sent) return; // the sheet stays open and says why
+    closePicture();
+    setDrafts((current) => ({ ...current, reply: "" })); // what was typed went along as the caption
+    list.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   const pick = (item: MenuItem) => {
@@ -215,7 +240,8 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
           onSend={() => void send()}
           sendable={contact !== null && canSend(draft, contact, busy)}
           busy={busy}
-          notice={notice}
+          notice={picture ? null : notice}
+          copied={copiedPicture.copied ? { uri: copiedPicture.copied.uri, onOpen: () => void openCopied() } : null}
           aiWillPause={contact?.aiMode === "ai"}
           suggest={{
             available: canSuggest(composerMode, contact, busy), loading: suggestion.loading, result: suggestion.result, error: suggestion.error,
@@ -229,6 +255,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
         visible={sheet === "menu"} items={contact ? menuFor(contact) : []} onClose={() => setSheet("none")} onPick={pick} onDetails={() => setSheet("details")}
         mode={composerShown ? composerMode : undefined} onMode={(mode) => { setComposerMode(mode); setNotice(null); setSheet("none"); }}
       />
+      <PictureSheet uri={picture} startCaption={drafts.reply} busy={busy} problem={picture ? notice : null} onClose={closePicture} onSend={(caption) => void sendPicture(caption)} />
       <SlideOver visible={profileOpen}>
         <CustomerScreen api={api} session={session} waId={waId} knownName={title} onBack={() => setProfileOpen(false)} onSignedOut={onSignedOut} />
       </SlideOver>

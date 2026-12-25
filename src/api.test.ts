@@ -653,3 +653,15 @@ test("Activity failures are told apart: signed out, no connection, and a server 
   assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.activity("wzm_x", "all", null), { ok: false, reason: "server" });
   assert.deepEqual(await apiWith(() => new Response("<html>", { status: 200 })).api.activity("wzm_x", "all", null), { ok: false, reason: "server" });
 });
+
+// ---- a copied picture -------------------------------------------------------------------------------------------------
+
+test("a picture is posted to the chat's picture address, and a refusal is shown in the server's words", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true }));
+  assert.deepEqual(await api.sendPicture("wzm_tok", "919876543210", { image: "QUJD", caption: "look", requestId: "r1" }), { ok: true });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats/919876543210/picture`);
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { image: "QUJD", caption: "look", requestId: "r1" });
+  const picture = { image: "QUJD", caption: "", requestId: "r2" };
+  assert.deepEqual(await apiWith(() => json(422, { ok: false, error: "WhatsApp is not connected." })).api.sendPicture("t", "1", picture), { ok: false, reason: "refused", message: "WhatsApp is not connected." });
+  assert.deepEqual(await apiWith(() => { throw new TypeError("Network request failed"); }).api.sendPicture("t", "1", picture), { ok: false, reason: "network" });
+});

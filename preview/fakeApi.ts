@@ -186,6 +186,7 @@ export const fakeApi: Api = {
   }),
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
+  sendPicture: async () => ({ ok: true }),
   suggest: async () => {
     await new Promise((resolve) => setTimeout(resolve, 900)); // long enough to see "Thinking of a reply…"
     suggestCalls += 1;

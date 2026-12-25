@@ -165,6 +165,7 @@ export type Api = {
   shopper: (token: string, waId: string) => Promise<ShopperResult>;
   pulse: (token: string) => Promise<PulseResult>;
   act: (token: string, waId: string, action: PhoneAction) => Promise<ActResult>;
+  sendPicture: (token: string, waId: string, picture: { image: string; caption: string; requestId: string }) => Promise<ActResult>; // image is base64
   /** The AI drafts a reply to the customer's last message, or offers follow-ups. Slow: the AI runs on the store's own computer. */
   suggest: (token: string, waId: string) => Promise<SuggestResult>;
   /** One customer message into English. The server asks Google; the phone never does. */
@@ -194,6 +195,7 @@ const MAX_REASON_CHARS = 200;
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const PLAYGROUND_TIMEOUT_MS = 60_000;
+const PICTURE_TIMEOUT_MS = 90_000; // a few megabytes over a slow phone connection
 // Plain http is only for a computer on your own network while developing (the Android emulator reaches your PC at 10.0.2.2).
 const PRIVATE_HOST = /^(localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/;
 
@@ -457,6 +459,18 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
   const NETWORK: Failure = { ok: false, reason: "network" };
   const SERVER: Failure = { ok: false, reason: "server" };
 
+  /** One change to a chat: an action, a reply or a picture. */
+  async function change(path: string, payload: unknown, token: string, limitMs?: number): Promise<ActResult> {
+    const raw = await request(path, "POST", payload, token, limitMs);
+    if (raw.kind === "network") return NETWORK; // for a send this is "not sure": the server may have got it
+    if (raw.status === 200) return raw.body?.ok === true ? { ok: true } : SERVER;
+    if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+    if (raw.status === 404) return { ok: false, reason: "not_found" };
+    if (raw.status === 422) return { ok: false, reason: "refused", message: (text(raw.body, "error") ?? "That could not be done.").slice(0, MAX_REASON_CHARS) };
+    if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+    return SERVER;
+  }
+
   const pushStatus = (raw: Awaited<ReturnType<typeof request>>): PushStatusResult => {
     if (raw.kind === "network") return NETWORK;
     if (raw.status === 401) return { ok: false, reason: "unauthorized" };
@@ -547,16 +561,8 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const marker = raw.status === 200 && raw.body?.ok === true ? text(raw.body, "marker") : null;
       return marker ? { ok: true, marker } : SERVER;
     },
-    async act(token, waId, action) {
-      const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/action`, "POST", action, token);
-      if (raw.kind === "network") return NETWORK; // for a send this is "not sure": the server may have got it
-      if (raw.status === 200) return raw.body?.ok === true ? { ok: true } : SERVER;
-      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
-      if (raw.status === 404) return { ok: false, reason: "not_found" };
-      if (raw.status === 422) return { ok: false, reason: "refused", message: (text(raw.body, "error") ?? "That could not be done.").slice(0, MAX_REASON_CHARS) };
-      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
-      return SERVER;
-    },
+    act: (token, waId, action) => change(`/api/m/chats/${encodeURIComponent(waId)}/action`, action, token),
+    sendPicture: (token, waId, picture) => change(`/api/m/chats/${encodeURIComponent(waId)}/picture`, picture, token, PICTURE_TIMEOUT_MS),
     async suggest(token, waId) {
       const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/suggest`, "POST", undefined, token, SUGGEST_WAIT_MS);
       if (raw.kind === "network") return NETWORK;
