@@ -1,4 +1,4 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { RichText, Text, color, radius, space } from "../ui";
 import { previewText } from "../templatePreview";
 
@@ -11,13 +11,20 @@ export function WhatsAppPreview({ template, fallback, store, extra }: { template
   return (
     <View style={styles.wrap} accessibilityLabel="Preview of the message as it appears in WhatsApp">
       <Text variant="bodySm" weight="semibold" tone="subdued">Preview, as it appears in WhatsApp</Text>
-      <View style={styles.backdrop}>
-        <View style={styles.bubble}>
-          {filled ? <RichText variant="bodyMd" style={styles.text}>{filled}</RichText> : <Text variant="bodyMd" tone="subdued">Nothing to send yet.</Text>}
-          <Text variant="bodyXs" tone="subdued" style={styles.time}>{SAMPLE_TIME}</Text>
-        </View>
+      <WhatsAppBubble text={filled} />
+      <Text variant="bodyXs" tone="subdued">A made-up customer, to show the shape. The real message uses each customer's own details.</Text>
+    </View>
+  );
+}
+
+/** One message on WhatsApp's chat background, with its formatting. */
+export function WhatsAppBubble({ text, style }: { text: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.backdrop, style]}>
+      <View style={styles.bubble}>
+        {text ? <RichText variant="bodyMd" style={styles.text}>{text}</RichText> : <Text variant="bodyMd" tone="subdued">Nothing to send yet.</Text>}
+        <Text variant="bodyXs" tone="subdued" style={styles.time}>{SAMPLE_TIME}</Text>
       </View>
-      <Text variant="bodyXs" tone="subdued">Made-up customer and order details, to show the shape. The real message uses each customer's own.</Text>
     </View>
   );
 }

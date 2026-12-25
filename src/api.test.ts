@@ -665,3 +665,38 @@ test("a picture is posted to the chat's picture address, and a refusal is shown 
   assert.deepEqual(await apiWith(() => json(422, { ok: false, error: "WhatsApp is not connected." })).api.sendPicture("t", "1", picture), { ok: false, reason: "refused", message: "WhatsApp is not connected." });
   assert.deepEqual(await apiWith(() => { throw new TypeError("Network request failed"); }).api.sendPicture("t", "1", picture), { ok: false, reason: "network" });
 });
+
+// ---- three ideas for an automatic message ----------------------------------------------------------------------------
+
+test("asking for message ideas posts the kind, the wording in the box and what was already shown", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, ideas: [{ style: "Short and warm", text: "Hi {{name}}!" }, { style: "", text: "Hello" }, { style: "Broken" }, 5] }));
+  const result = await api.templateIdeas("wzm_tok", { kind: "cart", current: "Now", avoid: ["Old"] });
+  assert.equal(calls[0]?.url, `${BASE}/api/m/template-suggest`);
+  assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { kind: "cart", current: "Now", avoid: ["Old"] });
+  assert.deepEqual(result, { ok: true, ideas: [{ style: "Short and warm", text: "Hi {{name}}!" }, { style: "Idea", text: "Hello" }] });
+});
+
+test("message ideas that could not be made say why, and an empty answer is not shown as ideas", async () => {
+  const reason = async (status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const r = await apiWith(() => json(status, body, headers)).api.templateIdeas("t", { kind: "welcome", current: "", avoid: [] });
+    return r.ok ? "ok" : r.reason;
+  };
+  assert.equal(await reason(401, {}), "unauthorized");
+  assert.equal(await reason(404, {}), "not_found");
+  assert.equal(await reason(429, { ok: false, error: "busy" }), "busy");
+  assert.equal(await reason(429, { ok: false, error: "rate_limited" }, { "retry-after": "30" }), "rate_limited");
+  assert.equal(await reason(502, { ok: false }), "unavailable");
+  assert.equal(await reason(504, { ok: false }), "too_slow");
+  assert.equal(await reason(200, { ok: true, ideas: [] }), "server");
+  assert.equal(await reason(500, {}), "server");
+});
+
+test("the previews' samples come from the server, and an older server without them is fine", async () => {
+  const base = { ok: true, rules: [], audience: {}, chat: {}, logs: [] };
+  const withSamples = await apiWith(() => json(200, { ...base, samples: { order: { items: "Clay Mug", bad: 5 }, cart: null } })).api.automations("t");
+  assert.ok(withSamples.ok);
+  assert.deepEqual(withSamples.samples, { order: { items: "Clay Mug" }, cart: {}, welcome: {}, details: {} });
+  const older = await apiWith(() => json(200, base)).api.automations("t");
+  assert.ok(older.ok);
+  assert.deepEqual(older.samples, { order: {}, cart: {}, welcome: {}, details: {} });
+});

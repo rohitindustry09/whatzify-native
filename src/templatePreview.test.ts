@@ -4,7 +4,8 @@ import { CART_SAMPLE, SAMPLE_VARS, previewText, storeNameOf } from "./templatePr
 
 // Every placeholder the server's order messages, cart reminders and product-details message can use.
 const ORDER_VARS = ["name", "order", "items", "item_list", "total", "payment", "store", "tracking", "status_link", "ship_name", "address", "phone"];
-const CART_VARS = ["name", "items", "item_list", "total", "store", "cart_link"];
+const CART_VARS = ["name", "customer_name", "items", "item_list", "product_name", "product_image", "total", "store", "cart_link", "checkout_link"];
+const WELCOME_VARS = ["store", "name", "ai"];
 const DETAILS_VARS = ["product", "ask", "top", "bottom", "details", "link", "price", "stock", "weight", "height", "width", "depth", "size", "material"];
 
 test("placeholders are filled with sample details", () => {
@@ -34,7 +35,7 @@ test("an empty template previews as nothing", () => {
 });
 
 test("every placeholder the server offers has a sample, so no preview has a hole in it", () => {
-  for (const key of [...new Set([...ORDER_VARS, ...CART_VARS, ...DETAILS_VARS])]) {
+  for (const key of [...new Set([...ORDER_VARS, ...CART_VARS, ...DETAILS_VARS, ...WELCOME_VARS])]) {
     if (key === "store") continue; // filled from the shop's own name when the preview is made
     if (key === "top" || key === "bottom") continue; // these two are optional lines that are empty on purpose
     assert.ok(Object.hasOwn(SAMPLE_VARS, key) && SAMPLE_VARS[key]!.length > 0, key);
@@ -56,7 +57,7 @@ test("the store's name is read from its Shopify address", () => {
 });
 
 test("the cart reminder's sample items each carry their own product link, like the real message", () => {
-  assert.equal(CART_SAMPLE.item_list, "• Brass Diya × 2\n  https://your-store.com/products/brass-diya\n• Brass Bell × 1\n  https://your-store.com/products/brass-bell");
+  assert.equal(CART_SAMPLE.item_list, "• Product name × 2\n  https://your-store.com/products/product-name\n• Another product × 1\n  https://your-store.com/products/another-product");
   assert.equal(previewText("{{item_list}}", "S", CART_SAMPLE), CART_SAMPLE.item_list);
 });
 
@@ -67,6 +68,10 @@ test("a message's own sample details win over the shared ones, and the store nam
 
 test("without cart details, an order message's items have no links", () => {
   assert.doesNotMatch(previewText("{{item_list}}", "S"), /https?:/);
-  assert.match(previewText("{{item_list}}", "S"), /^• Brass Diya × 2\n• Brass Bell × 1$/);
-  assert.equal(previewText("{{items}}", "S"), "Brass Diya × 2, Brass Bell");
+  assert.match(previewText("{{item_list}}", "S"), /^• Product name × 2\n• Another product × 1$/);
+  assert.equal(previewText("{{items}}", "S"), "Product name × 2, Another product");
+});
+
+test("the samples fit any store: no product of one particular shop", () => {
+  assert.doesNotMatch(JSON.stringify([SAMPLE_VARS, CART_SAMPLE]), /brass|diya|idol|deity/i);
 });

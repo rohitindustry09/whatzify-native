@@ -5,6 +5,7 @@
 import { isPlainVersion, type ReleaseInfo } from "./appVersion";
 import { startOfToday } from "./chatFormat";
 import { SUGGEST_WAIT_MS } from "./suggest";
+import { IDEAS_WAIT_MS, type IdeasAsk, type TemplateIdea } from "./templateIdeas";
 export type FailureReason = "invalid_code" | "rate_limited" | "unauthorized" | "network" | "server";
 export type Failure = { ok: false; reason: FailureReason; retryAfterSec?: number };
 
@@ -89,7 +90,10 @@ export type AutomationsData = {
   audience: { mode: string; numbersText: string; applyToChat: boolean };
   chat: { welcome: string; welcomeDefault: string; detailsTemplate: string; detailsDefault: string };
   logs: AutomationLog[];
+  /** What fills the WhatsApp previews: the store's own products. Empty from an older server; the phone's neutral samples are then used. */
+  samples: Record<SampleSet, Record<string, string>>;
 };
+export type SampleSet = "order" | "cart" | "welcome" | "details";
 export type AutomationsResult = ({ ok: true } & AutomationsData) | Failure;
 
 /** One page of the Activity list: every message the automations and review requests sent, newest first. `next` is the marker for the page after, or null on the last. */
@@ -146,6 +150,8 @@ export type SuggestResult =
   | Failure
   | { ok: false; reason: "not_found" | "nothing_to_answer" | "too_slow" | "busy" | "unavailable" };
 
+export type IdeasResult = { ok: true; ideas: TemplateIdea[] } | Failure | { ok: false; reason: "not_found" | "too_slow" | "busy" | "unavailable" };
+
 export type TranslateResult = { ok: true; text: string; from: string } | Failure | { ok: false; reason: "too_long" } | { ok: false; reason: "unavailable" };
 
 /** The newest build of this app the server knows about, per platform. null means nothing newer is published. */
@@ -168,6 +174,8 @@ export type Api = {
   sendPicture: (token: string, waId: string, picture: { image: string; caption: string; requestId: string }) => Promise<ActResult>; // image is base64
   /** The AI drafts a reply to the customer's last message, or offers follow-ups. Slow: the AI runs on the store's own computer. */
   suggest: (token: string, waId: string) => Promise<SuggestResult>;
+  /** Three wordings for one automatic message. Nothing is saved or sent. */
+  templateIdeas: (token: string, ask: IdeasAsk) => Promise<IdeasResult>;
   /** One customer message into English. The server asks Google; the phone never does. */
   translate: (token: string, text: string) => Promise<TranslateResult>;
   home: (token: string) => Promise<HomeResult>;
@@ -384,6 +392,12 @@ const parseCart = (v: unknown): AutomationCart | null => {
     limits: { minMinutes: positiveOr(limits.minMinutes, 15), maxMinutes: positiveOr(limits.maxMinutes, 10080), maxReminders: positiveOr(limits.maxReminders, 3) },
   };
 };
+const textsOf = (v: unknown): Record<string, string> =>
+  Object.fromEntries(Object.entries(asObject(v) ?? {}).filter((e): e is [string, string] => typeof e[1] === "string"));
+const parseSamples = (v: unknown): AutomationsData["samples"] => {
+  const o = asObject(v) ?? {};
+  return { order: textsOf(o.order), cart: textsOf(o.cart), welcome: textsOf(o.welcome), details: textsOf(o.details) };
+};
 const parseLog = (v: unknown): AutomationLog | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
@@ -582,6 +596,20 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       });
       return options.length ? { ok: true, kind: "options", options } : SERVER;
     },
+    async templateIdeas(token, ask) {
+      const raw = await request("/api/m/template-suggest", "POST", ask, token, IDEAS_WAIT_MS);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 404) return { ok: false, reason: "not_found" };
+      if (raw.status === 429) return { ok: false, reason: raw.body?.error === "busy" ? "busy" : "rate_limited" };
+      if (raw.status === 502) return { ok: false, reason: "unavailable" };
+      if (raw.status === 504) return { ok: false, reason: "too_slow" };
+      const ideas = raw.status === 200 && raw.body?.ok === true ? rows(raw.body.ideas, (v) => {
+        const words = text(asObject(v), "text");
+        return words ? { style: text(asObject(v), "style") || "Idea", text: words } : null;
+      }) : [];
+      return ideas.length > 0 ? { ok: true, ideas } : SERVER;
+    },
     async translate(token, message) {
       const raw = await request("/api/m/translate", "POST", { text: message }, token);
       if (raw.kind === "network") return NETWORK;
@@ -669,6 +697,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       return {
         ok: true, rules: rows(b.rules, parseRule), cart: parseCart(b.cart), audience: { mode: str(audience.mode, "all"), numbersText: str(audience.numbersText), applyToChat: audience.applyToChat !== false },
         chat: { welcome: str(chat.welcome), welcomeDefault: str(chat.welcomeDefault), detailsTemplate: str(chat.detailsTemplate), detailsDefault: str(chat.detailsDefault) }, logs: rows(b.logs, parseLog),
+        samples: parseSamples(b.samples),
       };
     },
     automationsAction: (token, fields) => save(token, "/api/m/automations", fields),

@@ -60,6 +60,24 @@ const CONTACT: ChatContact = {
 const PHOTO = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b04a"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs><rect width="440" height="440" fill="url(#g)"/><circle cx="220" cy="190" r="86" fill="#f5d48a" opacity=".9"/><rect x="150" y="270" width="140" height="60" rx="14" fill="#f5d48a" opacity=".9"/></svg>');
 
 let hinglishTried = false;
+let ideaRounds = 0; // the sample ideas change on every refresh, and every fourth try fails
+const SAMPLE_IDEAS = {
+  order: [
+    { style: "Warm and clear", text: "🙏 *Thank you, {{name}}!*\n\nYour order *{{order}}* is with us.\n\n{{item_list}}\n\n*Total:* {{total}} ({{payment}})\n\n📍 {{ship_name}}\n{{address}}\n\nReply *YES* if all is right, or *NO* to change something." },
+    { style: "Short", text: "Hi {{name}}, order *{{order}}* received ✅\n\n{{item_list}}\nTotal {{total}}\n\n{{address}}\n\n*YES* to confirm, *NO* to correct it." },
+    { style: "Step by step", text: "Hello {{name}} 😊\n\n1️⃣ We have your order *{{order}}*\n2️⃣ Please check it: {{items}}, {{total}}\n3️⃣ Delivery to: {{address}}\n\nReply *YES* to confirm or *NO* to change it. Your tracking comes here next." },
+  ],
+  cart: [
+    { style: "Gentle nudge", text: "Hi {{customer_name}} 😊\n\nYour *{{product_name}}* is still in your cart.\n\n{{product_image}}\n\nFinish here:\n{{checkout_link}}\n\n_Reply STOP to stop these messages._" },
+    { style: "Helpful", text: "Hello {{customer_name}}, any question about *{{product_name}}*?\n\n{{product_image}}\n\nAsk me here, or carry on:\n{{checkout_link}}\n\n_Reply STOP to stop these messages._" },
+    { style: "One line", text: "{{product_image}}\n\n*{{product_name}}* is one tap away:\n{{checkout_link}}\n\n_Reply STOP to stop these messages._" },
+  ],
+  welcome: [
+    { style: "Short and warm", text: "Namaste {{name}}! 🙏 Welcome to *{{store}}*. What can I find for you today?" },
+    { style: "Guide", text: "Hi {{name}} 👋 This is *{{store}}*.\n\nI can help with:\n• Products and prices\n• Your order\n\nWhat would you like?" },
+    { style: "Friendly", text: "Hello {{name}}! 😊 Lovely to see you at *{{store}}*.\n\n{{ai}}" },
+  ],
+};
 let suggestCalls = 0; // the sample sparkle alternates between a drafted reply and a list of follow-ups
 
 const MESSAGES: ChatMessage[] = [
@@ -108,9 +126,13 @@ const ASSISTANT: AssistantData = {
 };
 
 const AUTOMATIONS: AutomationsData = {
+  samples: {
+    order: { store: "The Brasstown", item_list: "• Brass Lord Ganesha on Swing × 1\n• Brass Havan Kund · 6 Inch × 1", items: "Brass Lord Ganesha on Swing, Brass Havan Kund (6 Inch)", total: "₹7,919" },
+    cart: { product_name: "Brass Lord Ganesha on Swing + 1 more", total: "₹7,919" }, welcome: {}, details: {},
+  },
   rules: [
-    { kind: "order_confirmation", title: "Order confirmation", when: "Right after an order is placed", vars: ["customer", "order", "total"], enabled: true, template: "Hi {customer}, thank you for order {order}. Total {total}.", defaultTemplate: "Hi {customer}, thank you for your order {order}." },
-    { kind: "shipping", title: "Shipping update", when: "When an order is fulfilled", vars: ["customer", "order", "tracking"], enabled: true, template: "Your order {order} is on its way. Tracking: {tracking}.", defaultTemplate: "Your order {order} has shipped." },
+    { kind: "order_confirmation", title: "Order confirmation", when: "Sent when a customer places an order.", vars: ["name", "order", "item_list", "total", "payment", "store", "address"], enabled: true, template: "🎉 *Order confirmed!*\n\nHi {{name}}, thank you for your order *{{order}}* at {{store}}.\n\n{{item_list}}\n\n*Total:* {{total}} ({{payment}})\n\n{{ship_name}}\n{{address}}\n\nReply *YES* to confirm or *NO* to change it.", defaultTemplate: "Hi {{name}}, order {{order}} confirmed. Reply *YES* or *NO*." },
+    { kind: "order_shipped", title: "Shipping update", when: "Sent when an order is fulfilled / shipped.", vars: ["name", "order", "tracking"], enabled: true, template: "📦 Good news {{name}}! Order *{{order}}* is on its way.\n\n{{tracking}}", defaultTemplate: "Order {{order}} shipped. {{tracking}}" },
     { kind: "review_request", title: "Review request", when: "A few days after delivery", vars: ["customer", "product"], enabled: false, template: "How is your {product}? We would love a review.", defaultTemplate: "How was your order?" },
   ],
   cart: {
@@ -187,6 +209,12 @@ export const fakeApi: Api = {
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
   sendPicture: async () => ({ ok: true }),
+  templateIdeas: async (_token, { kind }) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    ideaRounds += 1;
+    if (ideaRounds % 4 === 0) return { ok: false, reason: "unavailable" };
+    return { ok: true, ideas: SAMPLE_IDEAS[kind === "cart" ? "cart" : kind === "welcome" ? "welcome" : "order"].map((i) => ({ ...i, text: ideaRounds > 1 ? `${i.text}\n\n(round ${ideaRounds})` : i.text })) };
+  },
   suggest: async () => {
     await new Promise((resolve) => setTimeout(resolve, 900)); // long enough to see "Thinking of a reply…"
     suggestCalls += 1;

@@ -8,7 +8,7 @@ import { pairMessage } from "../messages";
 import { saveNotice } from "../pageFormat";
 import { pageKey, recall, remember, useRemembered } from "../screenCache";
 import { CART_SAMPLE, storeNameOf } from "../templatePreview";
-import { WhatsAppPreview } from "./WhatsAppPreview";
+import { WordingBox, type WordingTools } from "./WordingBox";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, type Load } from "./parts";
 import { ActivityList } from "./ActivityList";
@@ -58,7 +58,7 @@ export function AutomationsScreen({ api, session, onBack, onOpenChat, onSignedOu
     }
   };
 
-  const store = storeNameOf(session.shop);
+  const tools: WordingTools = { api, token: session.token, store: data?.samples.order.store || storeNameOf(session.shop), onSignedOut };
   const on = data ? data.rules.filter((r) => r.enabled).length + (data.cart?.enabled ? 1 : 0) : 0;
   const total = data ? data.rules.length + (data.cart ? 1 : 0) : 0;
   return (
@@ -72,12 +72,12 @@ export function AutomationsScreen({ api, session, onBack, onOpenChat, onSignedOu
         ) : (
         <KeyboardLift style={styles.fill}>
           <ScrollView contentContainerStyle={[styles.body, dockPad]} keyboardShouldPersistTaps="handled">
-            {tab === "orders" ? data.rules.map((r) => <RuleCard key={`${r.kind}${r.enabled}${r.template}`} rule={r} store={store} busy={busy} onSave={(fields) => void submit({ intent: "save", kind: r.kind, ...fields })} />) : null}
-            {tab === "cart" && data.cart ? <CartCard key={`${data.cart.enabled}${data.cart.template}${data.cart.delays.join()}${data.cart.fromHour}${data.cart.toHour}`} cart={data.cart} store={store} busy={busy} onSave={(fields) => void submit({ intent: "cart", ...fields })} /> : null}
+            {tab === "orders" ? data.rules.map((r) => <RuleCard key={`${r.kind}${r.enabled}${r.template}`} rule={r} samples={data.samples.order} tools={tools} busy={busy} onSave={(fields) => void submit({ intent: "save", kind: r.kind, ...fields })} />) : null}
+            {tab === "cart" && data.cart ? <CartCard key={`${data.cart.enabled}${data.cart.template}${data.cart.delays.join()}${data.cart.fromHour}${data.cart.toHour}`} cart={data.cart} samples={data.samples.cart} tools={tools} busy={busy} onSave={(fields) => void submit({ intent: "cart", ...fields })} /> : null}
             {tab === "chat" ? (
               <>
-                <TemplateCard key={`w${data.chat.welcome}`} title="Welcome message" value={data.chat.welcome} fallback={data.chat.welcomeDefault} store={store} busy={busy} onSave={(text) => void submit({ intent: "welcome", text })} />
-                <TemplateCard key={`d${data.chat.detailsTemplate}`} title="Product details message" value={data.chat.detailsTemplate} fallback={data.chat.detailsDefault} store={store} busy={busy} onSave={(text) => void submit({ intent: "details", text })} />
+                <TemplateCard key={`w${data.chat.welcome}`} kind="welcome" samples={data.samples.welcome} title="Welcome message" value={data.chat.welcome} fallback={data.chat.welcomeDefault} tools={tools} busy={busy} onSave={(text) => void submit({ intent: "welcome", text })} />
+                <TemplateCard key={`d${data.chat.detailsTemplate}`} kind="details" samples={data.samples.details} title="Product details message" value={data.chat.detailsTemplate} fallback={data.chat.detailsDefault} tools={tools} busy={busy} onSave={(text) => void submit({ intent: "details", text })} />
               </>
             ) : null}
             {tab === "audience" ? <AudienceCard key={`${data.audience.mode}${data.audience.numbersText}${data.audience.applyToChat}`} audience={data.audience} busy={busy} onSave={(fields) => void submit({ intent: "audience", ...fields })} /> : null}
@@ -89,15 +89,14 @@ export function AutomationsScreen({ api, session, onBack, onOpenChat, onSignedOu
   );
 }
 
-function RuleCard({ rule, store, busy, onSave }: { rule: AutomationRule; store: string; busy: boolean; onSave: (fields: Record<string, string>) => void }) {
+function RuleCard({ rule, samples, tools, busy, onSave }: { rule: AutomationRule; samples: Record<string, string>; tools: WordingTools; busy: boolean; onSave: (fields: Record<string, string>) => void }) {
   const [enabled, setEnabled] = useState(rule.enabled);
   const [template, setTemplate] = useState(rule.template);
   return (
     <Card padded={false}>
       <SwitchRow title={rule.title} hint={rule.when} value={enabled} onToggle={() => setEnabled(!enabled)} />
       <View style={styles.cardBody}>
-        <TextField label="Wording" value={template} onChangeText={setTemplate} rows={5} maxLength={1000} helpText={`You can use: ${rule.vars.map((v) => `{{${v}}}`).join("  ")}`} accessibilityLabel={`${rule.title} wording`} />
-        <WhatsAppPreview template={template} fallback={rule.defaultTemplate} store={store} />
+        <WordingBox tools={tools} kind={rule.kind === "order_shipped" ? "order_shipped" : "order_confirmation"} label="Wording" value={template} onChange={setTemplate} fallback={rule.defaultTemplate} samples={samples} rows={5} maxLength={1000} helpText={`You can use: ${rule.vars.map((v) => `{{${v}}}`).join("  ")}`} name={`${rule.title} wording`} />
         <View style={styles.row}>
           <View style={styles.flex}><Button fullWidth disabled={busy} onPress={() => setTemplate(rule.defaultTemplate)}>Built-in wording</Button></View>
           <View style={styles.flex}><Button variant="primary" fullWidth disabled={busy} onPress={() => onSave({ template, ...(enabled ? { enabled: "on" } : {}) })}>Save</Button></View>
@@ -108,7 +107,7 @@ function RuleCard({ rule, store, busy, onSave }: { rule: AutomationRule; store: 
 }
 
 /** The abandoned-cart reminders: on or off, one to three times, the hours messages may go out, and the wording. */
-function CartCard({ cart, store, busy, onSave }: { cart: AutomationCart; store: string; busy: boolean; onSave: (fields: Record<string, string>) => void }) {
+function CartCard({ cart, samples, tools, busy, onSave }: { cart: AutomationCart; samples: Record<string, string>; tools: WordingTools; busy: boolean; onSave: (fields: Record<string, string>) => void }) {
   const [enabled, setEnabled] = useState(cart.enabled);
   const [rows, setRows] = useState<ReminderRow[]>(() => rowsFromMinutes(cart.delays));
   const [from, setFrom] = useState(String(cart.fromHour));
@@ -160,8 +159,7 @@ function CartCard({ cart, store, busy, onSave }: { cart: AutomationCart; store: 
       </View>
       <View style={styles.rule} />
       <View style={styles.cardBody}>
-        <TextField label="Wording" value={template} onChangeText={setTemplate} rows={7} maxLength={1000} helpText={`You can use: ${cart.vars.map((v) => `{{${v}}}`).join("  ")}`} accessibilityLabel="Cart reminder wording" />
-        <WhatsAppPreview template={template} fallback={cart.defaultTemplate} store={store} extra={CART_SAMPLE} />
+        <WordingBox tools={tools} kind="cart" label="Wording" value={template} onChange={setTemplate} fallback={cart.defaultTemplate} samples={{ ...CART_SAMPLE, ...samples }} rows={7} maxLength={1000} helpText={`You can use: ${cart.vars.map((v) => `{{${v}}}`).join("  ")}`} name="Cart reminder wording" />
         {problem ? <Notice text={problem} tone="warn" /> : null}
         <View style={styles.row}>
           <View style={styles.flex}><Button fullWidth disabled={busy} onPress={() => setTemplate(cart.defaultTemplate)}>Built-in wording</Button></View>
@@ -176,13 +174,12 @@ function CartCard({ cart, store, busy, onSave }: { cart: AutomationCart; store: 
 const UNIT_LABELS: Record<DelayUnit, string> = { minutes: "Mins", hours: "Hours", days: "Days" }; // short, so all three fit beside the number
 const UNIT_PILLS: readonly PillItem[] = DELAY_UNITS.map((u) => ({ key: u, label: UNIT_LABELS[u] }));
 
-function TemplateCard({ title, value, fallback, store, busy, onSave }: { title: string; value: string; fallback: string; store: string; busy: boolean; onSave: (text: string) => void }) {
+function TemplateCard({ kind, title, value, fallback, samples, tools, busy, onSave }: { kind: "welcome" | "details"; title: string; value: string; fallback: string; samples: Record<string, string>; tools: WordingTools; busy: boolean; onSave: (text: string) => void }) {
   const [text, setText] = useState(value);
   return (
     <Card>
       <CardTitle>{title}</CardTitle>
-      <TextField value={text} onChangeText={setText} rows={6} maxLength={1200} accessibilityLabel={title} />
-      <WhatsAppPreview template={text} fallback={fallback} store={store} />
+      <WordingBox tools={tools} kind={kind} value={text} onChange={setText} fallback={fallback} samples={samples} rows={6} maxLength={1200} name={title} />
       <View style={styles.row}>
         <View style={styles.flex}><Button fullWidth disabled={busy} onPress={() => setText(fallback)}>Built-in wording</Button></View>
         <View style={styles.flex}><Button variant="primary" fullWidth disabled={busy} onPress={() => onSave(text)}>Save</Button></View>

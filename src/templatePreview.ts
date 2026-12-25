@@ -1,13 +1,15 @@
 /**
  * Sample details for the "how it looks in WhatsApp" preview under each message's wording. Every placeholder the server fills for order
- * messages, cart reminders and the product-details message has a sample here, so a preview never has a hole in it. The Shopify page
- * shows the same kind of preview, filled by the server; these samples only show the shape, never a real customer's details.
+ * messages, cart reminders, the welcome and the product-details message has a sample here, so a preview never has a hole in it. The
+ * server sends samples made from the store's own products, which win over these; these fit any store and are never a real customer's details.
  */
 export const SAMPLE_VARS: Record<string, string> = {
   name: "Asha",
+  customer_name: "Asha",
+  ai: "How can I help you today? 😊 (the AI writes a new line each time)",
   order: "#1001",
-  items: "Brass Diya × 2, Brass Bell",
-  item_list: "• Brass Diya × 2\n• Brass Bell × 1",
+  items: "Product name × 2, Another product",
+  item_list: "• Product name × 2\n• Another product × 1",
   total: "₹1,419",
   payment: "Cash on delivery",
   tracking: "Delhivery DL123456\nhttps://track.example/DL123456",
@@ -16,12 +18,15 @@ export const SAMPLE_VARS: Record<string, string> = {
   address: "12 Temple Street, Mysuru, Karnataka, 570001, India",
   phone: "+91 98111 22334",
   cart_link: "https://your-store.com/cart/12345:2",
-  product: "Exquisite Brass Arch for Deity Placement 8 Inch",
+  checkout_link: "https://your-store.com/cart/12345:2",
+  product_name: "Product name + 1 more",
+  product_image: "🖼️ [the product's picture]",
+  product: "Product name",
   ask: "Would you like me to create a secure checkout link for you? 🛒",
   top: "",
   bottom: "",
   details: "• *Price:* ₹1,419\n• *Stock:* In stock (1 available)\n• *Weight:* 500 g\n• *Height:* 20 cm\n• *Width:* 12 cm\n• *Depth:* 5 cm",
-  link: "https://your-store.com/products/exquisite-brass-arch",
+  link: "https://your-store.com/products/product-name",
   price: "₹1,419",
   stock: "In stock (1 available)",
   weight: "500 g",
@@ -29,12 +34,12 @@ export const SAMPLE_VARS: Record<string, string> = {
   width: "12 cm",
   depth: "5 cm",
   size: "6-10 Inch",
-  material: "Brass",
+  material: "Cotton",
 };
 
 /** A cart reminder lists each product with its own page link under it (the real message does this for every product on the store's site). */
 export const CART_SAMPLE: Record<string, string> = {
-  item_list: "• Brass Diya × 2\n  https://your-store.com/products/brass-diya\n• Brass Bell × 1\n  https://your-store.com/products/brass-bell",
+  item_list: "• Product name × 2\n  https://your-store.com/products/product-name\n• Another product × 1\n  https://your-store.com/products/another-product",
 };
 
 /** The wording with its {{placeholders}} filled by the samples (`extra` are details only this kind of message has) and the store's own name. Unknown placeholders vanish, like on the server. */
