@@ -6,7 +6,7 @@ import { Banner, color, FadeIn, space, Text } from "../ui";
 import { BANNER_STYLES } from "../ui/tones";
 import { ProgressBar } from "../ui/ProgressBar";
 import { percentOf } from "../progressFormat";
-import { downloadView } from "../updateBannerView";
+import { downloadView, downloadedView } from "../updateBannerView";
 import { useAppUpdate } from "../useAppUpdate";
 import { useIdleFor } from "../useIdleFor";
 
@@ -64,9 +64,10 @@ function BuildBanner({ offer, step, later, start, install }: { offer: Extract<Up
     );
   }
   if (step.phase === "preparing") {
+    const view = downloadedView({ version: offer.version, sizeBytes: offer.sizeBytes });
     return (
-      <Banner tone="info" icon="import" title={`Version ${offer.version} downloaded`} trailing="" live={false}>
-        <Progress fraction={null} label="Preparing the update" note="Opening Android's installer…" size="" />
+      <Banner tone="info" icon="import" title={view.title} trailing={view.percent} live={false}>
+        <Progress fraction={view.fraction} label={view.label} note={view.note} size={view.size} />
       </Banner>
     );
   }

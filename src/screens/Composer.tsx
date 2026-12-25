@@ -17,6 +17,8 @@ type Props = {
   aiWillPause: boolean; // replying takes over from the AI, so say so before it happens
   /** The picture copied last on this phone: a small thumbnail beside Send that opens it for a look before sending. */
   copied?: { uri: string | null; onOpen: () => void } | null;
+  /** The gallery button inside the box: opens the phone's photo picker. `loading` while the chosen photos are being made ready. */
+  photos?: { onChoose: () => void; loading: boolean; disabled: boolean };
   /** The sparkle: the AI drafts a reply for you to read first. Hidden when there is nothing to answer or this is a private note. */
   suggest?: { available: boolean; loading: boolean; result: Suggestion | null; error: string | null; onAsk: () => void; onUse: (text: string) => void; onClose: () => void };
 };
@@ -24,7 +26,7 @@ type Props = {
 const LIMIT_WARNING_SHARE = 0.9;
 
 /** The box at the bottom of a chat: write a reply to the customer. A private note (only you and your team see it) is chosen from the chat's ⋯ menu, and the box says so while it is on. */
-export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, copied, suggest }: Props) {
+export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, copied, photos, suggest }: Props) {
   const reply = mode === "reply";
   const sparkle = reply && suggest?.available === true;
   const over = draft.length > MAX_REPLY_CHARS;
@@ -56,21 +58,31 @@ export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy,
               {suggest.loading ? <ActivityIndicator color={color.icon} /> : <Icon name="magic" size={20} tint={color.icon} />}
             </Pressable>
           ) : null}
-          <TextInput
-            value={draft}
-            onChangeText={onDraft}
-            multiline
-            placeholder={reply ? "Write a reply" : "Write a private note"}
-            placeholderTextColor={color.textSecondary}
-            accessibilityLabel={reply ? "Reply to the customer" : "Private note"}
-            style={[styles.input, !reply && styles.inputNote]}
-          />
+          <View style={styles.field}>
+            <TextInput
+              value={draft}
+              onChangeText={onDraft}
+              multiline
+              placeholder={reply ? "Write a reply" : "Write a private note"}
+              placeholderTextColor={color.textSecondary}
+              accessibilityLabel={reply ? "Reply to the customer" : "Private note"}
+              style={[styles.input, !reply && styles.inputNote, reply && photos && styles.inputWithPhotos]}
+            />
+            {reply && photos ? (
+              <Pressable
+                onPress={photos.onChoose} disabled={photos.disabled || photos.loading || busy} accessibilityRole="button" accessibilityLabel="Choose photos to send"
+                accessibilityState={{ disabled: photos.disabled || photos.loading || busy, busy: photos.loading }} style={({ pressed }) => [styles.photos, pressed && styles.photosPressed]}
+              >
+                {photos.loading ? <ActivityIndicator color={color.icon} /> : <Icon name="image" size={22} tint={photos.disabled ? color.iconDisabled : color.icon} />}
+              </Pressable>
+            ) : null}
+          </View>
           {reply && copied ? (
             <Pressable
               onPress={copied.onOpen} disabled={busy} accessibilityRole="button" accessibilityLabel="Send the picture you copied"
               style={({ pressed }) => [styles.copied, pressed && styles.copiedPressed]}
             >
-              {copied.uri ? <Image source={{ uri: copied.uri }} style={styles.copiedImage} resizeMode="cover" /> : <Icon name="image" size={20} tint={color.icon} />}
+              {copied.uri ? <Image source={{ uri: copied.uri }} style={styles.copiedImage} resizeMode="cover" /> : <Icon name="clipboard" size={20} tint={color.icon} />}
             </Pressable>
           ) : null}
           <Pressable
@@ -98,11 +110,15 @@ const styles = StyleSheet.create({
   noteStrip: { flexDirection: "row", alignItems: "center", gap: space.s200, paddingLeft: space.s400, paddingRight: space.s200, minHeight: TOUCH, backgroundColor: color.bubbleNote },
   noteText: { flex: 1 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: space.s200 },
+  field: { flex: 1, minWidth: 0 },
   input: {
-    flex: 1, maxHeight: 120, minHeight: TOUCH, borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200,
+    maxHeight: 120, minHeight: TOUCH, borderRadius: radius.r300, paddingHorizontal: space.s300, paddingVertical: space.s200,
     color: color.text, backgroundColor: color.inputBgSurface, fontFamily: FONT_FAMILY.regular, fontSize: typeScale.bodyMd.fontSize, lineHeight: typeScale.bodyMd.lineHeight,
   },
   inputNote: { backgroundColor: color.bubbleNote },
+  inputWithPhotos: { paddingRight: TOUCH }, // the words never run under the button
+  photos: { position: "absolute", right: 0, bottom: 0, width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  photosPressed: { opacity: 0.6 },
   send: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.bgFillBrand },
   copied: { width: TOUCH, height: TOUCH, borderRadius: radius.r300, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: color.inputBgSurface, borderColor: color.border, borderWidth: 1 },
   copiedPressed: { opacity: 0.7 },

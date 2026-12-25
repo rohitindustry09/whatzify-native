@@ -4,9 +4,9 @@ import { Button, Icon, Text, color, radius, space, dialog } from "./ui";
 import { enableLock, shouldLockOnReturn, tryUnlock, type LocalAuth, type TurnOnResult } from "./lock";
 
 type Settings = { isEnabled: () => Promise<boolean>; setEnabled: (enabled: boolean) => Promise<void> };
-type LockControl = { enabled: boolean; turnOn: () => Promise<TurnOnResult>; turnOff: () => Promise<boolean> };
+type LockControl = { enabled: boolean; /** the lock screen is up: a sheet floats above it, so it must hide itself */ locked: boolean; turnOn: () => Promise<TurnOnResult>; turnOff: () => Promise<boolean> };
 
-const LockContext = createContext<LockControl>({ enabled: false, turnOn: async () => "unavailable", turnOff: async () => false });
+const LockContext = createContext<LockControl>({ enabled: false, locked: false, turnOn: async () => "unavailable", turnOff: async () => false });
 
 /** The app lock's switch, for the "This phone" page. */
 export const useLock = () => useContext(LockContext);
@@ -66,6 +66,7 @@ export function LockGate({ settings, auth, onForget, children }: Props) {
 
   const control = useMemo<LockControl>(() => ({
     enabled: enabled === true,
+    locked: enabled === true && locked,
     turnOn: async () => {
       const result = await enableLock(auth, settings);
       if (result === "on") setEnabled(true);
@@ -77,7 +78,7 @@ export function LockGate({ settings, auth, onForget, children }: Props) {
       setLocked(false);
       return true;
     },
-  }), [auth, settings, enabled]);
+  }), [auth, settings, enabled, locked]);
 
   const forget = () => dialog("Unlink this phone?", "This signs the phone out of Whatzify and turns the lock off. You will need a new code from Shopify admin to link it again.", [
     { text: "Cancel", style: "cancel" },

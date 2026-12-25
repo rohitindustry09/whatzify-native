@@ -208,7 +208,10 @@ export const fakeApi: Api = {
   }),
   pulse: async () => ({ ok: true, marker: "1" }),
   act: async () => ({ ok: true }),
-  sendPicture: async () => ({ ok: true }),
+  sendPicture: async (_token, _waId, picture) => { // about as long as a real upload; the caption "fail" shows what a refused picture looks like
+    await new Promise((done) => setTimeout(done, 900));
+    return picture.caption === "fail" ? { ok: false, reason: "refused", message: "WhatsApp is not connected. Link your phone with the QR code to send pictures." } : { ok: true };
+  },
   templateIdeas: async (_token, { kind }) => {
     await new Promise((r) => setTimeout(r, 1500));
     ideaRounds += 1;

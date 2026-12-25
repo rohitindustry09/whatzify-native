@@ -27,3 +27,8 @@ export function downloadView(input: { version: string; fraction: number | null; 
   }
   return { title, label, percent: `${percent}%`, size: progressText(fraction, sizeBytes), note: quiet ? "Network is slow…" : "Keep the app open." };
 }
+
+/** Every byte is here and Android's installer is opening. The bar stays full: the installer covers and pauses the app, so anything still moving would freeze half way and look like a download that never happened. */
+export function downloadedView({ version, sizeBytes }: { version: string; sizeBytes: number | null }): DownloadView & { fraction: number } {
+  return { title: `Version ${version} downloaded`, label: `Version ${version} downloaded`, percent: "100%", fraction: 1, size: progressText(1, sizeBytes), note: "Opening installer…" };
+}

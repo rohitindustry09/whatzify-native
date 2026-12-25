@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { downloadView } from "./updateBannerView";
+import { downloadView, downloadedView } from "./updateBannerView";
 
 const MB = 1024 * 1024;
 const base = { version: "1.2.4", sizeBytes: 75 * MB, quiet: false };
@@ -55,4 +55,14 @@ test("every note fits beside what shares its line on a 320 pixel phone, without 
   for (const note of beside) assert.ok(note.length <= 20, note + " is " + note.length + " characters");
   const alone = [downloadView({ ...base, fraction: null }).note, downloadView({ ...base, fraction: null, quiet: true }).note]; // nothing beside these
   for (const note of alone) assert.ok(note.length <= 28, note + " is " + note.length + " characters");
+});
+
+test("once every byte is here the bar stays full while Android's installer is open, instead of starting again from empty", () => {
+  const view = downloadedView({ version: "1.2.5", sizeBytes: 77 * MB });
+  assert.equal(view.fraction, 1);
+  assert.equal(view.percent, "100%");
+  assert.equal(view.title, "Version 1.2.5 downloaded");
+  assert.equal(view.size, downloadView({ version: "1.2.5", sizeBytes: 77 * MB, quiet: false, fraction: 1 }).size, "the size does not jump at the end");
+  assert.ok(view.note.length <= 20 && view.title.length <= 26, "fits a 320 pixel phone");
+  assert.equal(downloadedView({ version: "1.2.5", sizeBytes: null }).size, "");
 });

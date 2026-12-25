@@ -22,6 +22,8 @@ import { useTranslations } from "../useTranslations";
 import { useSuggest } from "../useSuggest";
 import { useCopiedPicture } from "../useCopiedPicture";
 import { UNREADABLE, base64Of, markOf, pictureProblem } from "../copiedPicture";
+import { useOutgoingPictures } from "../useOutgoingPictures";
+import { NeedsYou } from "./NeedsYou";
 import { PictureSheet } from "./PictureSheet";
 import { canSuggest } from "../suggest";
 
@@ -64,11 +66,12 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const translations = useTranslations(api, session.token, onSignedOut); // English versions of messages: kept only while this chat is open
-  const [picture, setPicture] = useState<string | null>(null); // the copied picture being looked at before it is sent
   const copiedPicture = useCopiedPicture(load === "ready" && contact !== null && !contact.blocked);
   const suggestion = useSuggest(api, session.token, waId, onSignedOut); // the sparkle: an AI-drafted reply, kept only until you use or close it
   const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
+  const draftsNow = useRef(drafts); // for work that ends later, such as getting photos ready
+  draftsNow.current = drafts;
   const setDraft = (text: string) => setDrafts((current) => ({ ...current, [composerMode]: text }));
 
   const fetchChat = useCallback(async (quiet: boolean) => {
@@ -134,22 +137,23 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
     if (sent) { list.current?.scrollToOffset({ offset: 0, animated: false }); setDrafts((current) => (current[composerMode] === text ? { ...current, [composerMode]: "" } : current)); } // not cleared if you already started a new message
   };
 
-  // The picture you copied: opened for a look first, then sent with an optional caption.
+  // Pictures you copied or chose from the gallery: opened for a look first, then sent one after another.
+  const pictures = useOutgoingPictures({
+    sendOne: (photo, caption) => {
+      const image = base64Of(photo);
+      if (!image) { setNotice(UNREADABLE); return Promise.resolve(false); }
+      return attempt("send", () => api.sendPicture(session.token, waId, { image, caption, requestId: idFor(`picture:${markOf(photo)}:${caption}`) }));
+    },
+    onCaptionSent: () => setDrafts((current) => ({ ...current, reply: "" })), // what was typed went along as the caption
+    onClosed: (first, from) => { if (from === "copied") copiedPicture.settle(first); },
+    onAllSent: () => list.current?.scrollToOffset({ offset: 0, animated: false }),
+    notice: setNotice,
+  });
   const openCopied = async () => {
     const uri = await copiedPicture.open();
     const problem = uri ? pictureProblem(uri) : UNREADABLE;
     if (problem || !uri) { setNotice(problem ?? UNREADABLE); return; }
-    setNotice(null); setPicture(uri);
-  };
-  const closePicture = () => { copiedPicture.settle(picture); setPicture(null); setNotice(null); };
-  const sendPicture = async (caption: string) => {
-    const image = picture ? base64Of(picture) : null;
-    if (!picture || !image) return;
-    const sent = await attempt("send", () => api.sendPicture(session.token, waId, { image, caption, requestId: idFor(`picture:${markOf(picture)}:${caption}`) }));
-    if (!sent) return; // the sheet stays open and says why
-    closePicture();
-    setDrafts((current) => ({ ...current, reply: "" })); // what was typed went along as the caption
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    setNotice(null); pictures.open([uri], "copied", draftsNow.current.reply);
   };
 
   const pick = (item: MenuItem) => {
@@ -164,7 +168,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
 
   const title = contact?.name ?? knownName ?? "Chat"; // the name from the tapped row shows at once; the rest follows when the chat arrives
   const composerShown = load === "ready" && contact !== null && !contact.blocked;
-  const showInfo = contact !== null && (contact.reason !== "" || contact.optedOut || contact.notes !== "" || contact.tags.length > 0);
+  const showInfo = contact !== null && (contact.optedOut || contact.notes !== "" || contact.tags.length > 0);
 
   return (
     <KeyboardLift style={styles.fill}>
@@ -183,9 +187,9 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
         {contact ? <IconButton name="menuHorizontal" label="Chat actions" onPress={() => setSheet("menu")} filled /> : null}
       </View>
 
+      {contact ? <NeedsYou waId={waId} reason={contact.reason} /> : null}
       {contact && showInfo ? (
         <View style={styles.info}>
-          {contact.reason ? <Banner tone="warning" title="Needs you">{contact.reason}</Banner> : null}
           {contact.optedOut ? <Banner tone="info">This customer opted out of messages.</Banner> : null}
           {contact.tags.length > 0 || contact.notes ? (
             <View style={styles.infoLines}>
@@ -240,8 +244,9 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
           onSend={() => void send()}
           sendable={contact !== null && canSend(draft, contact, busy)}
           busy={busy}
-          notice={picture ? null : notice}
+          notice={pictures.outgoing ? null : notice}
           copied={copiedPicture.copied ? { uri: copiedPicture.copied.uri, onOpen: () => void openCopied() } : null}
+          photos={{ onChoose: () => void pictures.choose(() => draftsNow.current.reply), loading: pictures.choosing, disabled: contact === null }}
           aiWillPause={contact?.aiMode === "ai"}
           suggest={{
             available: canSuggest(composerMode, contact, busy), loading: suggestion.loading, result: suggestion.result, error: suggestion.error,
@@ -255,7 +260,10 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
         visible={sheet === "menu"} items={contact ? menuFor(contact) : []} onClose={() => setSheet("none")} onPick={pick} onDetails={() => setSheet("details")}
         mode={composerShown ? composerMode : undefined} onMode={(mode) => { setComposerMode(mode); setNotice(null); setSheet("none"); }}
       />
-      <PictureSheet uri={picture} startCaption={drafts.reply} busy={busy} problem={picture ? notice : null} onClose={closePicture} onSend={(caption) => void sendPicture(caption)} />
+      <PictureSheet
+        outgoing={pictures.outgoing} busy={busy || pictures.sending} problem={pictures.outgoing ? notice : null}
+        onCaption={pictures.setCaption} onRemove={pictures.remove} onClose={pictures.close} onSend={() => void pictures.send()}
+      />
       <SlideOver visible={profileOpen}>
         <CustomerScreen api={api} session={session} waId={waId} knownName={title} onBack={() => setProfileOpen(false)} onSignedOut={onSignedOut} />
       </SlideOver>

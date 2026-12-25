@@ -152,6 +152,12 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
       "evenodd": true
     }
   ],
+  "clipboard": [
+    {
+      "d": "M6.515 4.75a2 2 0 0 1 1.985-1.75h3a2 2 0 0 1 1.985 1.75h.265a2.25 2.25 0 0 1 2.25 2.25v7.75a2.25 2.25 0 0 1-2.25 2.25h-7.5a2.25 2.25 0 0 1-2.25-2.25v-7.75a2.25 2.25 0 0 1 2.25-2.25h.265Zm1.985-.25h3a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5Zm-1.987 1.73.002.02h-.265a.75.75 0 0 0-.75.75v7.75c0 .414.336.75.75.75h7.5a.75.75 0 0 0 .75-.75v-7.75a.75.75 0 0 0-.75-.75h-.265a2 2 0 0 1-1.985 1.75h-3a2 2 0 0 1-1.987-1.77Z",
+      "evenodd": true
+    }
+  ],
   "send": [
     {
       "d": "m5.008 9.61-2.01-4.75c-.354-.838.506-1.676 1.336-1.3l12.163 5.53a1 1 0 0 1 0 1.82l-12.163 5.53c-.83.376-1.69-.462-1.335-1.3l2.01-4.75a1 1 0 0 0 0-.78Zm1.382-.584-1.51-3.57 9.995 4.544-9.995 4.543 1.51-3.569c.03-.074.058-.148.082-.224h3.778a.75.75 0 0 0 0-1.5h-3.778a2.5 2.5 0 0 0-.082-.224Z",
@@ -558,4 +564,4 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
   ]
 };
 
-export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";
+export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "clipboard" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";
