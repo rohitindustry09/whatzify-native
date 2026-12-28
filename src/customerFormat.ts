@@ -15,7 +15,13 @@ export const topicLabel = (topic: string): string => TOPICS[topic] ?? capital(to
 export const stageLabel = (stage: string): string => STAGES[stage] ?? capital(stage);
 export const stageTone = (stage: string): Tone => STAGE_TONES[stage] ?? "plain";
 
-export const fulfillmentTone = (status: string, cancelled: boolean): Tone => (cancelled ? "bad" : status === "fulfilled" ? "ok" : "warn");
+// The server's words for what is really happening with an order, its note included ("returned" although Shopify says delivered).
+const FULFILLMENT_TONES: Record<string, Tone> = {
+  delivered: "ok", fulfilled: "ok",
+  shipped: "info", "in transit": "info", "out for delivery": "info", "partly shipped": "info",
+  cancelled: "bad", returned: "bad", "coming back": "bad", lost: "bad", "cancelled in note": "bad",
+};
+export const fulfillmentTone = (status: string, cancelled: boolean): Tone => (cancelled ? "bad" : FULFILLMENT_TONES[status.toLowerCase()] ?? "warn");
 export const paymentTone = (status: string): Tone => {
   if (status === "paid") return "ok";
   if (/refund|void/.test(status)) return "bad";

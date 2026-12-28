@@ -25,6 +25,10 @@ test("order statuses get a colour that says whether to worry", () => {
   assert.equal(fulfillmentTone("fulfilled", false), "ok");
   assert.equal(fulfillmentTone("unfulfilled", false), "warn");
   assert.equal(fulfillmentTone("fulfilled", true), "bad");
+  assert.equal(fulfillmentTone("delivered", false), "ok");
+  for (const s of ["returned", "coming back", "lost", "cancelled in note"]) assert.equal(fulfillmentTone(s, false), "bad", s);
+  for (const s of ["in transit", "out for delivery", "shipped"]) assert.equal(fulfillmentTone(s, false), "info", s);
+  for (const s of ["needs a look", "refund started", "delivery failed", "on hold", ""]) assert.equal(fulfillmentTone(s, false), "warn", s);
   assert.equal(paymentTone("paid"), "ok");
   assert.equal(paymentTone("pending"), "warn");
   assert.equal(paymentTone("refunded"), "bad");

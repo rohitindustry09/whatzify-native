@@ -60,8 +60,12 @@ export type WhatsappCommand = "start" | "restart" | "stop" | "retryFailed";
 export type CommandResult = { ok: true } | Failure;
 
 export type AutoState = { status: string; detail: string } | null;
+/** Plain sentences from the server: why the order has its status, and why each message was sent, is waiting or was not sent. */
+export type OrderWhy = { status: string; confirmation: string; shipping: string; review: string };
 export type OrderRow = {
   id: string; name: string; placed: string; customer: string; phone: string; email: string; payment: string; fulfillment: string; items: string; total: string;
+  note: string; // what is written on the order in Shopify; empty from an older server
+  why: OrderWhy | null; // null from an older server
   conf: AutoState; answer: string | null; ship: AutoState;
 };
 export type OrdersQuery = { q: string; days: number | null; status: string };
@@ -77,7 +81,7 @@ export type SettingsFields = Record<string, string>;
 export type SaveResult = { ok: true; message: string } | Failure | { ok: false; reason: "refused"; message: string };
 
 export type AutomationRule = { kind: string; title: string; when: string; vars: string[]; enabled: boolean; template: string; defaultTemplate: string };
-export type AutomationLog = { id: string; kind: string; title: string; order: string; to: string; status: string; detail: string; at: string };
+export type AutomationLog = { id: string; kind: string; title: string; order: string; to: string; status: string; detail: string; why: string; at: string };
 /** The abandoned-cart reminders: on or off, the wording, up to three times and the hours messages may go out. */
 export type AutomationCart = {
   kind: string; title: string; when: string; vars: string[]; enabled: boolean; template: string; defaultTemplate: string;
@@ -117,10 +121,12 @@ export type ReviewUpcoming = { order: string; customer: string; product: string;
 export type ReviewPerson = { order: string; customer: string; phone: string; product: string; state: string; at: string; detail: string };
 export type ReviewTally = { total: number; received: number; read: number; sent: number; queued: number; failed: number; skipped: number };
 export type ReviewBatch = { batchId: string; source: string; at: string; tally: ReviewTally; people: ReviewPerson[] };
+export type ReviewLeftOut = { id: string; order: string; customer: string; product: string; status: string; reason: string };
 export type ReviewsData = {
   days: number | null; error: string | null; capped: boolean; storeName: string; connected: boolean; whatsappReady: boolean;
   queue: { waiting: number; next: string | null; last: string | null };
   cfg: { autoEnabled: boolean; autoSince: string | null; delayDays: number; sendFromHour: number; sendToHour: number; dailyCap: number; hasReviewLink: boolean };
+  leftOut: ReviewLeftOut[]; // orders Shopify calls delivered, whose note says they were not
   rows: ReviewRowData[]; upcoming: ReviewUpcoming[]; batches: ReviewBatch[];
 };
 export type ReviewsResult = ({ ok: true } & ReviewsData) | Failure;
@@ -346,13 +352,18 @@ const parseAuto = (v: unknown): AutoState => {
   return o && typeof o.status === "string" ? { status: o.status, detail: str(o.detail) } : null;
 };
 
+const parseWhy = (v: unknown): OrderWhy | null => {
+  const o = asObject(v);
+  return o ? { status: str(o.status), confirmation: str(o.confirmation), shipping: str(o.shipping), review: str(o.review) } : null;
+};
+
 const parseOrder = (v: unknown): OrderRow | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
   if (!o || !id) return null;
   return {
     id, name: str(o.name), placed: str(o.placed), customer: str(o.customer, "Guest"), phone: str(o.phone), email: str(o.email), payment: str(o.payment),
-    fulfillment: str(o.fulfillment), items: str(o.items), total: str(o.total), conf: parseAuto(o.conf), answer: orNull(o.answer), ship: parseAuto(o.ship),
+    fulfillment: str(o.fulfillment), items: str(o.items), total: str(o.total), note: str(o.note), why: parseWhy(o.why), conf: parseAuto(o.conf), answer: orNull(o.answer), ship: parseAuto(o.ship),
   };
 };
 
@@ -401,7 +412,7 @@ const parseSamples = (v: unknown): AutomationsData["samples"] => {
 const parseLog = (v: unknown): AutomationLog | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
-  return o && id ? { id, kind: str(o.kind), title: str(o.title, str(o.kind)), order: str(o.order), to: str(o.to), status: str(o.status), detail: str(o.detail), at: str(o.at) } : null;
+  return o && id ? { id, kind: str(o.kind), title: str(o.title, str(o.kind)), order: str(o.order), to: str(o.to), status: str(o.status), detail: str(o.detail), why: str(o.why), at: str(o.at) } : null;
 };
 
 const nullableStr = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
@@ -428,6 +439,11 @@ const parseReviewRow = (v: unknown): ReviewRowData | null => {
   const o = asObject(v);
   const id = o ? str(o.id) : "";
   return o && id ? { id, order: str(o.order), customer: str(o.customer), phone: str(o.phone), product: str(o.product), more: num(o.more), deliveredAt: str(o.deliveredAt), estimated: flag(o.estimated), ask: parseAsk(o.ask), blocked: str(o.blocked) } : null;
+};
+const parseLeftOut = (v: unknown): ReviewLeftOut | null => {
+  const o = asObject(v);
+  const id = o ? str(o.id) : "";
+  return o && id ? { id, order: str(o.order), customer: str(o.customer, "Customer"), product: str(o.product), status: str(o.status), reason: str(o.reason) } : null;
 };
 const parseUpcoming = (v: unknown): ReviewUpcoming | null => {
   const o = asObject(v);
@@ -741,7 +757,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
         ok: true, days: typeof b.days === "number" ? b.days : null, error: nullableStr(b.error), capped: flag(b.capped), storeName: str(b.storeName), connected: flag(b.connected), whatsappReady: flag(b.whatsappReady),
         queue: { waiting: num(q.waiting), next: nullableStr(q.next), last: nullableStr(q.last) },
         cfg: { autoEnabled: flag(c.autoEnabled), autoSince: nullableStr(c.autoSince), delayDays: num(c.delayDays), sendFromHour: num(c.sendFromHour), sendToHour: num(c.sendToHour), dailyCap: num(c.dailyCap), hasReviewLink: flag(c.hasReviewLink) },
-        rows: rows(b.rows, parseReviewRow), upcoming: rows(b.upcoming, parseUpcoming), batches: rows(b.batches, parseBatch),
+        leftOut: rows(b.leftOut, parseLeftOut), rows: rows(b.rows, parseReviewRow), upcoming: rows(b.upcoming, parseUpcoming), batches: rows(b.batches, parseBatch),
       };
     },
     reviewsStop: (token) => save(token, "/api/m/reviews", { intent: "stopQueue" }),

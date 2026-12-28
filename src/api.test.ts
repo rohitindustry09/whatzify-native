@@ -247,7 +247,7 @@ test("orders are asked for with the search, period and status in the address, al
   const { api, calls } = apiWith(() => json(200, {
     ok: true, q: "a&b", days: 7, status: "shipped", error: null, total: 2, capped: false, counts: { all: 2, shipped: 1, bad: "x" },
     orders: [
-      { id: "gid://shopify/Order/1", name: "#1", placed: "2026-12-14", customer: "Asha", phone: "+91", email: "a@b.c", payment: "paid", fulfillment: "fulfilled", items: "Diya x2", total: "100 INR",
+      { id: "gid://shopify/Order/1", name: "#1", placed: "2026-12-14", customer: "Asha", phone: "+91", email: "a@b.c", payment: "paid", fulfillment: "returned", note: "This shipment has been Returned", why: { status: "The courier's note says the parcel was returned to you.", confirmation: "Sent 14 Dec.", shipping: 5, review: "Not asked." }, items: "Diya x2", total: "100 INR",
         conf: { status: "SENT", detail: "ok" }, answer: "CONFIRMED", ship: null },
       { name: "no id" },
     ],
@@ -260,6 +260,8 @@ test("orders are asked for with the search, period and status in the address, al
   assert.deepEqual(result.orders[0]?.conf, { status: "SENT", detail: "ok" });
   assert.equal(result.orders[0]?.ship, null);
   assert.equal(result.counts.shipped, 1);
+  assert.deepEqual(result.orders[0]?.why, { status: "The courier's note says the parcel was returned to you.", confirmation: "Sent 14 Dec.", shipping: "", review: "Not asked." });
+  assert.deepEqual([result.orders[0]?.fulfillment, result.orders[0]?.note], ["returned", "This shipment has been Returned"]);
   assert.equal(result.counts.bad, undefined);
   await apiWith(() => json(200, { ok: true, orders: [] })).api.orders("t", { q: "", days: null, status: "all" });
   const all = apiWith(() => json(200, { ok: true, orders: [] }));

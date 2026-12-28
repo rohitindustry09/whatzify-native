@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { autoLabel, autoTone, connectionHeadline, orderSendNotice, periodName, shortWhen, statusLabel } from "./pageFormat";
+import { ORDER_TABS, autoLabel, autoTone, connectionHeadline, orderSendNotice, periodName, shortWhen, statusLabel, whyLines } from "./pageFormat";
 
 test("the connection headline says what is happening and what to do", () => {
   assert.equal(connectionHeadline("CONNECTED", true, "919800000001").title, "You're live");
@@ -109,4 +109,13 @@ test("choosing a review status shows only those orders, and a status that has go
   assert.deepEqual(filterAsked(rows, "none").map((r) => r.id), [1]);
   assert.deepEqual(filterAsked(rows, "all").map((r) => r.id), [1, 2, 3, 4]);
   assert.deepEqual(filterAsked(rows, "failed").map((r) => r.id), [1, 2, 3, 4], "no failed orders any more, so everything is shown");
+});
+
+test("the Orders tabs include delivered, returned and the ones that need a look", () => {
+  assert.deepEqual(ORDER_TABS.map((t) => t.key).slice(0, 6), ["all", "pending", "shipped", "delivered", "returned", "attention"]);
+});
+
+test("the reasons under an order are shown in a fixed order, and an older server's missing ones are left out", () => {
+  assert.deepEqual(whyLines(null), []);
+  assert.deepEqual(whyLines({ status: "It has not shipped yet.", confirmation: "Sent 14 Dec.", shipping: "", review: "Not asked." }).map((l) => l.label), ["Status", "Confirmation", "Review"]);
 });

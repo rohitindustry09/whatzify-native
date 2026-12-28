@@ -46,8 +46,9 @@ const ACTIVITY_KINDS = [["order_confirmation", "Order confirmation"], ["order_sh
 const ACTIVITY: AutomationLog[] = Array.from({ length: 95 }, (_, i) => {
   const [kind, title] = ACTIVITY_KINDS[i % 4]!;
   const status = i % 11 === 4 ? "FAILED" : i % 13 === 6 ? "SKIPPED" : i % 7 === 2 ? "QUEUED" : "SENT";
-  const detail = status === "FAILED" ? "Number not on WhatsApp" : status === "SENT" && kind === "review" ? (i % 3 === 0 ? "Read" : "Delivered") : "";
-  return { id: kind === "review" ? `review:${i}` : `log${i}`, kind, title, order: kind === "abandoned_cart" ? `Reminder ${1 + (i % 3)}` : `#${1090 - i}`, to: `9198000${String(10000 + i).slice(-5)}`, status, detail, at: ago(15 + i * 140) };
+  const detail = status === "FAILED" ? "Number not on WhatsApp" : status === "SENT" && kind === "review" ? (i % 3 === 0 ? "Read" : "Delivered") : status === "SKIPPED" ? "The order is already paid, so it needs no confirmation." : "";
+  const why = kind === "review" ? "The order was delivered." : kind === "order_shipped" ? "The order was shipped." : kind === "abandoned_cart" ? "The customer left the checkout and has not ordered since." : "The order came in and was not paid yet.";
+  return { id: kind === "review" ? `review:${i}` : `log${i}`, kind, title, order: kind === "abandoned_cart" ? `Reminder ${1 + (i % 3)}` : `#${1090 - i}`, to: `9198000${String(10000 + i).slice(-5)}`, status, detail, why, at: ago(15 + i * 140) };
 });
 const ACTIVITY_PAGE = 30;
 
@@ -99,14 +100,14 @@ const MESSAGES: ChatMessage[] = [
 ];
 
 const ORDERS: OrderRow[] = [
-  { id: "o1", name: "#1042", placed: day(120), customer: "Asha Verma", phone: "+91 98111 22334", email: "asha@example.com", payment: "Paid", fulfillment: "Unfulfilled", items: "Brass Lord Ganesha on Swing", total: "₹2,940", conf: { status: "SENT", detail: "" }, answer: "confirmed", ship: null },
-  { id: "o2", name: "#1041", placed: day(900), customer: "Meera Iyer", phone: "+91 90000 11122", email: "meera@example.com", payment: "Paid", fulfillment: "Fulfilled", items: "Brass Lakshmi and Ganesha Statue Set", total: "₹2,699", conf: { status: "SENT", detail: "" }, answer: null, ship: { status: "SENT", detail: "" } },
-  { id: "o3", name: "#1040", placed: day(2000), customer: "Dev Patel", phone: "+91 97777 33344", email: "dev@example.com", payment: "Payment pending", fulfillment: "Unfulfilled", items: "Brass Elephant Urli", total: "₹5,399", conf: { status: "FAILED", detail: "Number not on WhatsApp" }, answer: null, ship: null },
-  { id: "o4", name: "#1039", placed: day(3000), customer: "Kiran Rao", phone: "+91 96666 55566", email: "kiran@example.com", payment: "Paid", fulfillment: "Fulfilled", items: "Handcrafted Brass Lota", total: "₹3,499", conf: null, answer: null, ship: { status: "QUEUED", detail: "" } },
+  { id: "o1", name: "#1042", placed: day(120), customer: "Asha Verma", phone: "+91 98111 22334", email: "asha@example.com", payment: "Paid", fulfillment: "unfulfilled", note: "", why: { status: "It has not shipped yet.", confirmation: "Sent 28 Dec. The order came in and was not paid yet.", shipping: "Not sent yet. The order has not shipped.", review: "Not asked yet. It has not been delivered." }, items: "Brass Lord Ganesha on Swing", total: "₹2,940", conf: { status: "SENT", detail: "" }, answer: "confirmed", ship: null },
+  { id: "o2", name: "#1041", placed: day(900), customer: "Meera Iyer", phone: "+91 90000 11122", email: "meera@example.com", payment: "Paid", fulfillment: "delivered", note: "", why: { status: "The courier reported it delivered on 26 Dec.", confirmation: "Not sent. The order is already paid, so it needs no confirmation.", shipping: "Sent 24 Dec. The order was shipped.", review: "Will be asked on 2 Jan, 7 days after delivery." }, items: "Brass Lakshmi and Ganesha Statue Set", total: "₹2,699", conf: { status: "SENT", detail: "" }, answer: null, ship: { status: "SENT", detail: "" } },
+  { id: "o3", name: "#1040", placed: day(2000), customer: "Dev Patel", phone: "+91 97777 33344", email: "dev@example.com", payment: "Payment pending", fulfillment: "returned", note: "This shipment has been Returned", why: { status: "The courier's note says the parcel was returned to you.", confirmation: "Failed. This number is not on WhatsApp.", shipping: "Not sent. The note on this order says the parcel was returned.", review: "Not asked. The courier's note says the parcel was returned to you." }, items: "Brass Elephant Urli", total: "₹5,399", conf: { status: "FAILED", detail: "Number not on WhatsApp" }, answer: null, ship: null },
+  { id: "o4", name: "#1039", placed: day(3000), customer: "Kiran Rao", phone: "+91 96666 55566", email: "kiran@example.com", payment: "Paid", fulfillment: "coming back", note: "In Transit For Return", why: { status: "From the note: Customer refused the parcel.", confirmation: "Not sent. This automation is switched off.", shipping: "Waiting to go out. If it stays here, check the WhatsApp connection.", review: "Not asked. From the note: Customer refused the parcel." }, items: "Handcrafted Brass Lota", total: "₹3,499", conf: null, answer: null, ship: { status: "QUEUED", detail: "" } },
 ];
 const ORDERS_DATA: OrdersData = {
   q: "", days: 7, status: "all", error: null, orders: ORDERS, total: ORDERS.length, capped: false,
-  counts: { all: 4, pending: 2, shipped: 1, confirmed: 1, awaiting: 1, changes: 0, unconfirmed: 1, unpaid: 1, cancelled: 0 },
+  counts: { all: 4, pending: 1, shipped: 0, delivered: 1, returned: 2, attention: 0, confirmed: 1, awaiting: 1, changes: 0, unconfirmed: 1, unpaid: 1, cancelled: 0 },
 };
 
 const HOME: HomeData = {
@@ -144,9 +145,9 @@ const AUTOMATIONS: AutomationsData = {
   audience: { mode: "all", numbersText: "", applyToChat: true },
   chat: { welcome: "Namaste! How can I help?", welcomeDefault: "Hello! How can I help?", detailsTemplate: "Price: {price}\nStock: {stock}", detailsDefault: "Price: {price}" },
   logs: [
-    { id: "l1", kind: "order_confirmation", title: "Order confirmation", order: "#1042", to: "+91 98111 22334", status: "SENT", detail: "", at: ago(118) },
-    { id: "l2", kind: "order_confirmation", title: "Order confirmation", order: "#1040", to: "+91 97777 33344", status: "FAILED", detail: "Number not on WhatsApp", at: ago(1990) },
-    { id: "l3", kind: "shipping", title: "Shipping update", order: "#1041", to: "+91 90000 11122", status: "QUEUED", detail: "", at: ago(30) },
+    { id: "l1", kind: "order_confirmation", title: "Order confirmation", order: "#1042", to: "+91 98111 22334", status: "SENT", detail: "", why: "The order came in and was not paid yet.", at: ago(118) },
+    { id: "l2", kind: "order_confirmation", title: "Order confirmation", order: "#1040", to: "+91 97777 33344", status: "FAILED", detail: "Number not on WhatsApp", why: "", at: ago(1990) },
+    { id: "l3", kind: "shipping", title: "Shipping update", order: "#1041", to: "+91 90000 11122", status: "QUEUED", detail: "", why: "", at: ago(30) },
   ],
 };
 
@@ -164,6 +165,10 @@ const REVIEWS: ReviewsData = {
     { id: "r7", order: "#1031", customer: "Neha Gupta", phone: "+91 98444 55566", product: "Brass Kalash", more: 0, deliveredAt: ago(13000), estimated: false, ask: { state: "queued", source: "auto", at: ago(10), asks: 1, detail: "" }, blocked: "" },
     { id: "r8", order: "#1030", customer: "Sam Roy", phone: "+91 98555 66677", product: "Brass Plate", more: 0, deliveredAt: ago(14000), estimated: true, ask: { state: "skipped", source: "auto", at: ago(100), asks: 1, detail: "" }, blocked: "" },
     { id: "r9", order: "#1029", customer: "Isha Nair", phone: "+91 98666 77788", product: "Brass Ganesha Idol", more: 0, deliveredAt: ago(15000), estimated: false, ask: null, blocked: "" },
+  ],
+  leftOut: [
+    { id: "x1", order: "#1040", customer: "Dev Patel", product: "Brass Elephant Urli", status: "returned", reason: "The courier's note says the parcel was returned to you." },
+    { id: "x2", order: "#1037", customer: "Rhea Shah", product: "Brass Bell", status: "refund started", reason: "From the note: Refund promised, item was damaged." },
   ],
   upcoming: [{ order: "#1041", customer: "Meera Iyer", product: "Brass Lakshmi and Ganesha Statue Set", due: ago(-2000) }],
   batches: [{ batchId: "b1", source: "auto", at: ago(1200), tally: { total: 2, received: 0, read: 1, sent: 0, queued: 0, failed: 1, skipped: 0 }, people: [
@@ -203,7 +208,7 @@ export const fakeApi: Api = {
       needs: [{ key: "size", value: "6 inch", status: "confirmed" }, { key: "location", value: "Hyderabad", status: "confirmed" }],
       questions: [{ topic: "delivery", stage: "requested" }, { topic: "price", stage: "answered" }],
       cart: { lines: [{ title: "Brass Lord Ganesha on Swing", variant: "", qty: 1, price: "2940", currency: "INR" }, { title: "Brass Diya Set", variant: "Large", qty: 2, price: "999", currency: "INR" }], total: "4938 INR" },
-      orders: { status: "ok", orders: [{ number: "#1042", placed: "2026-12-10", fulfillment: "fulfilled", payment: "paid", cancelled: false, items: ["Brass Lakshmi Statue x1"], total: "2699 INR", tracking: "AB123456789IN" }, { number: "#1031", placed: "2026-11-18", fulfillment: "unfulfilled", payment: "pending", cancelled: false, items: ["Brass Urli x1", "Brass Lota x2"], total: "8897 INR", tracking: "" }] },
+      orders: { status: "ok", orders: [{ number: "#1042", placed: "2026-12-10", fulfillment: "coming back", payment: "paid", cancelled: false, items: ["Brass Lakshmi Statue x1"], total: "2699 INR", tracking: "AB123456789IN" }, { number: "#1031", placed: "2026-11-18", fulfillment: "unfulfilled", payment: "pending", cancelled: false, items: ["Brass Urli x1", "Brass Lota x2"], total: "8897 INR", tracking: "" }] },
     },
   }),
   pulse: async () => ({ ok: true, marker: "1" }),

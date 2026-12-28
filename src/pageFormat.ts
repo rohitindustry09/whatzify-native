@@ -43,13 +43,18 @@ export function orderSendNotice(result: OrderActionResult): string {
 
 /** The order status tabs and periods, the same as the Shopify Orders page. */
 export const ORDER_TABS: { key: string; label: string }[] = [
-  { key: "all", label: "All" }, { key: "pending", label: "Pending shipment" }, { key: "shipped", label: "Shipped" }, { key: "confirmed", label: "Customer confirmed" },
+  { key: "all", label: "All" }, { key: "pending", label: "Pending shipment" }, { key: "shipped", label: "Shipped" }, { key: "delivered", label: "Delivered" },
+  { key: "returned", label: "Returned" }, { key: "attention", label: "Needs a look" }, { key: "confirmed", label: "Customer confirmed" },
   { key: "awaiting", label: "Awaiting reply" }, { key: "changes", label: "Wants changes" }, { key: "unconfirmed", label: "Confirmation not sent" },
   { key: "unpaid", label: "Payment pending" }, { key: "cancelled", label: "Cancelled" },
 ];
 export const ORDER_PERIODS: { days: number | null; label: string }[] = [
   { days: 1, label: "24 hours" }, { days: 2, label: "2 days" }, { days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: null, label: "All time" },
 ];
+
+/** The reasons under an order, in the order they are shown. Lines an older server does not send are left out. */
+export const whyLines = (why: { status: string; confirmation: string; shipping: string; review: string } | null): { label: string; text: string }[] =>
+  why === null ? [] : [{ label: "Status", text: why.status }, { label: "Confirmation", text: why.confirmation }, { label: "Shipping", text: why.shipping }, { label: "Review", text: why.review }].filter((l) => l.text !== "");
 
 /** The line shown after saving a setting: the server's own sentence, or why it did not get there. */
 export function saveNotice(result: { ok: true; message: string } | { ok: false; reason: string; message?: string }): string {

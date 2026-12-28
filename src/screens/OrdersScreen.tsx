@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { Button, Card, FilterPills, SearchField, Tabs, Text, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
+import { Button, Card, FilterPills, SearchField, Tabs, Text, color, radius, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import type { Api, OrderIntent, OrderRow, OrdersData } from "../api";
+import { fulfillmentTone } from "../customerFormat";
 import { pairMessage } from "../messages";
-import { ORDER_PERIODS, ORDER_TABS, autoLabel, autoTone, orderSendNotice, periodName } from "../pageFormat";
+import { ORDER_PERIODS, ORDER_TABS, autoLabel, autoTone, orderSendNotice, periodName, whyLines } from "../pageFormat";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
 import { pageKey, recall, remember } from "../screenCache";
@@ -118,6 +119,7 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
 
 function OrderCard({ order, busy, onSend }: { order: OrderRow; busy: boolean; onSend: (order: OrderRow, intent: OrderIntent) => void }) {
   const cancelled = order.fulfillment === "cancelled";
+  const reasons = whyLines(order.why);
   return (
     <Card>
       <View style={styles.top}>
@@ -126,13 +128,24 @@ function OrderCard({ order, busy, onSend }: { order: OrderRow; busy: boolean; on
       </View>
       <Text variant="bodySm" tone="subdued">{order.customer} · {order.placed}</Text>
       <Text variant="bodyMd" numberOfLines={2}>{order.items}</Text>
+      {order.note ? <Text variant="bodySm" tone="subdued" numberOfLines={3}>{`Note: ${order.note}`}</Text> : null}
       <View style={styles.pills}>
         <Pill tone={order.payment === "paid" ? "ok" : "warn"}>{order.payment || "payment unknown"}</Pill>
-        <Pill tone={cancelled ? "bad" : /unfulfilled/.test(order.fulfillment) ? "warn" : "ok"}>{order.fulfillment || "no status"}</Pill>
-        <Pill tone={autoTone(order.conf)}>{autoLabel("Confirmation", order.conf)}</Pill>
-        <Pill tone={autoTone(order.ship)}>{autoLabel("Shipping", order.ship)}</Pill>
+        <Pill tone={fulfillmentTone(order.fulfillment, cancelled)}>{order.fulfillment || "no status"}</Pill>
+        {reasons.length === 0 ? <Pill tone={autoTone(order.conf)}>{autoLabel("Confirmation", order.conf)}</Pill> : null}
+        {reasons.length === 0 ? <Pill tone={autoTone(order.ship)}>{autoLabel("Shipping", order.ship)}</Pill> : null}
         {order.answer ? <Pill tone={order.answer === "CONFIRMED" ? "ok" : order.answer === "REJECTED" ? "bad" : "info"}>{`Customer: ${order.answer.toLowerCase()}`}</Pill> : null}
       </View>
+      {reasons.length > 0 ? (
+        <View style={styles.why}>
+          {reasons.map((r) => (
+            <View key={r.label} style={styles.whyRow}>
+              <Text variant="bodySm" tone="subdued" style={styles.whyLabel}>{r.label}</Text>
+              <Text variant="bodySm" style={styles.whyText}>{r.text}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {cancelled ? null : (
         <View style={styles.buttons}>
           <Button fullWidth disabled={busy} onPress={() => onSend(order, "send_confirmation")}>{busy ? "Sending…" : order.conf ? "Send confirmation again" : "Send confirmation"}</Button>
@@ -149,6 +162,10 @@ const styles = StyleSheet.create({
   list: { padding: space.s400, gap: space.s300 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.s150, marginTop: space.s100 },
+  why: { gap: space.s100, marginTop: space.s200, padding: space.s300, borderRadius: radius.r200, backgroundColor: color.bg },
+  whyRow: { flexDirection: "row", gap: space.s200 },
+  whyLabel: { width: 88 },
+  whyText: { flex: 1 },
   buttons: { gap: space.s200, marginTop: space.s200 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.s600, gap: space.s300 },
   stateText: { textAlign: "center" },

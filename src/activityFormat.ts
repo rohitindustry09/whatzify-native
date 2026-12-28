@@ -14,12 +14,12 @@ const TICKS = new Set(["Delivered", "Read"]); // what the server writes for a me
 
 export type ActivityStatus = { label: string; tone: Tone; note: string };
 
-/** A row's status in plain words. A "Delivered" or "Read" note becomes the label, so it is not shown twice. */
-export function activityStatus(status: string, detail: string): ActivityStatus {
-  if (status === "SENT") return TICKS.has(detail) ? { label: detail, tone: "ok", note: "" } : { label: "Sent", tone: "ok", note: detail };
+/** A row's status in plain words, with why it was sent or why not. A "Delivered" or "Read" note becomes the label, so it is not shown twice. */
+export function activityStatus(status: string, detail: string, why = ""): ActivityStatus {
+  if (status === "SENT") return TICKS.has(detail) ? { label: detail, tone: "ok", note: why } : { label: "Sent", tone: "ok", note: detail || why };
   if (status === "QUEUED") return { label: "Waiting", tone: "warn", note: detail };
   if (status === "FAILED") return { label: "Failed", tone: "bad", note: detail };
-  if (status === "SKIPPED") return { label: "Skipped", tone: "plain", note: detail };
+  if (status === "SKIPPED") return { label: "Not sent", tone: "plain", note: detail || "No reason was recorded." };
   const word = status.trim().toLowerCase();
   return { label: word ? word[0]!.toUpperCase() + word.slice(1) : "Unknown", tone: "warn", note: detail };
 }

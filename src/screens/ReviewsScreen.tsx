@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import type { Api, ReviewBatch, ReviewRowData, ReviewUpcoming, ReviewsData } from "../api";
+import type { Api, ReviewBatch, ReviewLeftOut, ReviewRowData, ReviewUpcoming, ReviewsData } from "../api";
+import { fulfillmentTone } from "../customerFormat";
 import { pairMessage } from "../messages";
 import { askFilters, askLabel, askTone, filterAsked, periodName, reviewLine, saveNotice, shortWhen, tallyLine } from "../pageFormat";
 import type { Session } from "../session";
@@ -10,11 +11,11 @@ import { pageKey, recall, remember } from "../screenCache";
 import { CardsSkeleton, StatsAndCardsSkeleton } from "../ui/skeletons";
 import { dockPad } from "./dock";
 
-type Tab = "delivered" | "coming" | "sent";
-const TABS: readonly TabItem[] = [{ key: "delivered", label: "Delivered" }, { key: "coming", label: "Coming up" }, { key: "sent", label: "Sent" }];
+type Tab = "delivered" | "leftOut" | "coming" | "sent";
+const TABS: readonly TabItem[] = [{ key: "delivered", label: "Delivered" }, { key: "leftOut", label: "Left out" }, { key: "coming", label: "Coming up" }, { key: "sent", label: "Sent" }];
 const PERIODS: (number | null)[] = [7, 30, 90, null];
 const PERIOD_PILLS: readonly PillItem[] = PERIODS.map((p) => ({ key: String(p), label: p === null ? "All" : `${p} days` }));
-type Item = { t: "row"; key: string; v: ReviewRowData } | { t: "up"; key: string; v: ReviewUpcoming } | { t: "batch"; key: string; v: ReviewBatch };
+type Item = { t: "row"; key: string; v: ReviewRowData } | { t: "left"; key: string; v: ReviewLeftOut } | { t: "up"; key: string; v: ReviewUpcoming } | { t: "batch"; key: string; v: ReviewBatch };
 type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
 
 /** Delivered orders and whether each was asked for a review, what is coming up, and what was sent. Sending requests stays in Shopify admin. */
@@ -70,6 +71,7 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   const statusPills = current === null ? [] : askFilters(current.rows);
   const chosenAsk = statusPills.some((p) => p.key === askKey) ? askKey : "all"; // a status nobody has any more falls back to All
   const items: Item[] = current === null ? [] : tab === "delivered" ? filterAsked(current.rows, chosenAsk).map((v) => ({ t: "row", key: v.id, v }))
+    : tab === "leftOut" ? current.leftOut.map((v) => ({ t: "left", key: v.id, v }))
     : tab === "coming" ? current.upcoming.map((v) => ({ t: "up", key: v.order, v })) : current.batches.map((v) => ({ t: "batch", key: v.batchId, v }));
 
   const asked = current ? current.rows.filter((r) => r.ask !== null && r.ask.state !== "none").length : 0;
@@ -96,10 +98,11 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
       {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
       {tab === "delivered" ? <FilterPills items={PERIOD_PILLS} selected={String(days)} onSelect={(key) => setDays(key === "null" ? null : Number(key))} /> : null}
       {tab === "delivered" ? <FilterPills items={statusPills} selected={chosenAsk} onSelect={setAskKey} /> : null}
+      {tab === "leftOut" ? <Text variant="bodySm" tone="subdued">Shopify says these were delivered, but the note on the order says otherwise, so nobody is asked for a review.</Text> : null}
     </View>
   );
 
-  const empty = tab === "delivered" ? "No delivered orders in this period." : tab === "coming" ? (current?.cfg.autoEnabled ? "Nothing is scheduled right now." : "Automatic requests are off, so nothing is scheduled.") : "No review requests have been sent yet.";
+  const empty = tab === "delivered" ? "No delivered orders in this period." : tab === "leftOut" ? "Nothing was left out in this period." : tab === "coming" ? (current?.cfg.autoEnabled ? "Nothing is scheduled right now." : "Automatic requests are off, so nothing is scheduled.") : "No review requests have been sent yet.";
   return (
     <View style={styles.fill}>
       <Header title="Reviews" subtitle={data?.storeName ?? session.shop} onBack={onBack} />
@@ -112,7 +115,7 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchData(true); }} tintColor={color.icon} />}
             ListHeaderComponent={current === null ? <LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchData(false)} skeleton={<CardsSkeleton cards={2} lines={2} padded={false} />} /> : header ?? undefined}
             ListEmptyComponent={current === null ? undefined : <Text tone="subdued" style={styles.empty}>{empty}</Text>}
-            renderItem={({ item }) => (item.t === "row" ? <RowCard row={item.v} /> : item.t === "up" ? <UpcomingCard up={item.v} /> : <BatchCard batch={item.v} />)}
+            renderItem={({ item }) => (item.t === "row" ? <RowCard row={item.v} /> : item.t === "left" ? <LeftOutCard left={item.v} /> : item.t === "up" ? <UpcomingCard up={item.v} /> : <BatchCard batch={item.v} />)}
           />
         </>
         )}
@@ -134,6 +137,19 @@ function RowCard({ row }: { row: ReviewRowData }) {
       <Text variant="bodySm" weight="medium">{reviewLine(row.ask)}</Text>
       {row.blocked ? <View style={styles.start}><Pill tone="warn">{row.blocked}</Pill></View> : null}
       {row.ask?.detail ? <Text variant="bodySm" tone="subdued">{row.ask.detail}</Text> : null}
+    </Card>
+  );
+}
+
+function LeftOutCard({ left }: { left: ReviewLeftOut }) {
+  return (
+    <Card>
+      <View style={styles.line}>
+        <Text variant="bodyMd" weight="semibold" style={styles.flex}>{left.order} · {left.customer}</Text>
+        <Pill tone={fulfillmentTone(left.status, false)}>{left.status}</Pill>
+      </View>
+      {left.product ? <Text variant="bodySm" tone="subdued">{left.product}</Text> : null}
+      <Text variant="bodySm">{left.reason}</Text>
     </Card>
   );
 }

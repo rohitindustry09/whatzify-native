@@ -13,7 +13,10 @@ test("a row's status reads in plain words, and a tick word is not shown twice", 
   assert.deepEqual(activityStatus("SENT", "Read"), { label: "Read", tone: "ok", note: "" });
   assert.deepEqual(activityStatus("QUEUED", ""), { label: "Waiting", tone: "warn", note: "" });
   assert.deepEqual(activityStatus("FAILED", "not on WhatsApp"), { label: "Failed", tone: "bad", note: "not on WhatsApp" });
-  assert.deepEqual(activityStatus("SKIPPED", "outside the list"), { label: "Skipped", tone: "plain", note: "outside the list" });
+  assert.deepEqual(activityStatus("SKIPPED", "outside the list"), { label: "Not sent", tone: "plain", note: "outside the list" });
+  assert.deepEqual(activityStatus("SKIPPED", ""), { label: "Not sent", tone: "plain", note: "No reason was recorded." });
+  assert.deepEqual(activityStatus("SENT", "Read", "The order was shipped."), { label: "Read", tone: "ok", note: "The order was shipped." });
+  assert.deepEqual(activityStatus("SENT", "", "You sent it from the Orders page."), { label: "Sent", tone: "ok", note: "You sent it from the Orders page." });
   assert.deepEqual(activityStatus("SENT", "sent from the queue"), { label: "Sent", tone: "ok", note: "sent from the queue" });
   assert.deepEqual(activityStatus("SOMETHING", ""), { label: "Something", tone: "warn", note: "" });
   assert.deepEqual(activityStatus("", ""), { label: "Unknown", tone: "warn", note: "" });

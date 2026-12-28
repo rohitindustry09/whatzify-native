@@ -123,7 +123,7 @@ export function ActivityList({ api, session, busy, onRetry, onOpenChat, onSigned
 }
 
 function ActivityCard({ item, busy, onOpen, onResend }: { item: AutomationLog; busy: boolean; onOpen: (waId: string) => void; onResend: (id: string) => Promise<void> }) {
-  const status = activityStatus(item.status, item.detail);
+  const status = activityStatus(item.status, item.detail, item.why);
   const open = canOpenChat(item.to);
   const canResend = item.status === "FAILED" && item.kind !== "review"; // a review request is sent again from Shopify admin
   const when = shortWhen(item.at);
