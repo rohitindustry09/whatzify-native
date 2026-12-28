@@ -15,7 +15,7 @@ const apiWith = (respond: (call: Call) => Response | Promise<Response>, over: { 
     calls.push(call);
     return respond(call);
   }) as typeof fetch;
-  return { api: createApi({ baseUrl: over.baseUrl ?? BASE, fetchFn, timeoutMs: over.timeoutMs ?? 1000 }), calls };
+  return { api: createApi({ baseUrl: over.baseUrl ?? BASE, fetchFn, timeoutMs: over.timeoutMs ?? 1000, retryAfterMs: [1, 1] }), calls };
 };
 
 test("pairing sends the code and phone name as JSON and returns the token", async () => {
@@ -419,7 +419,7 @@ test("push calls tell signed-out, rate-limited, refused and offline apart", asyn
   assert.equal((await apiWith(() => json(429, { ok: false }, { "retry-after": "7" })).api.pushSet("wzm_x", null)).ok, false);
   assert.deepEqual(await apiWith(() => json(400, { ok: false })).api.pushSet("wzm_x", "bad"), { ok: false, reason: "server" });
   assert.deepEqual(await apiWith(() => json(200, { ok: true })).api.push("wzm_x"), { ok: false, reason: "server" }); // no "enabled" in the answer
-  const offline = createApi({ baseUrl: BASE, fetchFn: (async () => { throw new Error("down"); }) as typeof fetch, timeoutMs: 50 });
+  const offline = createApi({ baseUrl: BASE, fetchFn: (async () => { throw new Error("down"); }) as typeof fetch, timeoutMs: 50, retryAfterMs: [1, 1] });
   assert.deepEqual(await offline.push("wzm_x"), { ok: false, reason: "network" });
 });
 
@@ -701,4 +701,57 @@ test("the previews' samples come from the server, and an older server without th
   const older = await apiWith(() => json(200, base)).api.automations("t");
   assert.ok(older.ok);
   assert.deepEqual(older.samples, { order: {}, cart: {}, welcome: {}, details: {} });
+});
+
+test("a whole chat is translated in one request, and each answer keeps its place", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, results: [{ text: "Hello", from: "ta" }, null, { text: 7 }] }));
+  assert.deepEqual(await api.translateMany("wzm_tok", ["வணக்கம்", "அ", "ஆ"]), { ok: true, results: [{ text: "Hello", from: "ta" }, null, null] });
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), { texts: ["வணக்கம்", "அ", "ஆ"] });
+  assert.deepEqual(await apiWith(() => json(502, { ok: false })).api.translateMany("t", ["அ"]), { ok: false, reason: "unavailable" });
+  assert.deepEqual(await apiWith(() => json(200, { ok: true, results: [] })).api.translateMany("t", ["அ"]), { ok: false, reason: "server" }, "an answer that does not match the question is not used");
+});
+
+// ---- a shaky connection or a server that is just restarting ---------------------------------------------------------
+
+test("a page that does not load is asked for again by itself, up to three times", async () => {
+  let n = 0;
+  const good = { ok: true, shop: "s.myshopify.com", deviceName: "My phone" };
+  const dropped = apiWith(() => { if (++n < 3) throw new TypeError("Network request failed"); return json(200, good); });
+  assert.equal((await dropped.api.ping("t")).ok, true);
+  assert.equal(dropped.calls.length, 3);
+  for (const status of [502, 503, 504]) {
+    n = 0;
+    const restarting = apiWith(() => (++n < 2 ? new Response("Bad gateway", { status }) : json(200, good)));
+    assert.equal((await restarting.api.ping("t")).ok, true, String(status));
+  }
+  const down = apiWith(() => { throw new TypeError("offline"); });
+  assert.deepEqual(await down.api.ping("t"), { ok: false, reason: "network" });
+  assert.equal(down.calls.length, 3);
+});
+
+test("anything that sends or changes something is never repeated by itself", async () => {
+  const down = apiWith(() => { throw new TypeError("Network request failed"); });
+  await down.api.act("t", "919800000001", { type: "send", text: "Hello", requestId: "r1" });
+  await down.api.orderAction("t", "send_confirmation", "gid://shopify/Order/1");
+  assert.equal(down.calls.length, 2);
+  const busy = apiWith(() => new Response("Bad gateway", { status: 502 }));
+  await busy.api.act("t", "919800000001", { type: "send", text: "Hello", requestId: "r1" });
+  assert.equal(busy.calls.length, 1);
+});
+
+test("a clear answer is not asked for again, and neither is the regular check for new messages", async () => {
+  for (const status of [401, 404, 429, 500]) {
+    const { api, calls } = apiWith(() => json(status, { ok: false }));
+    await api.home("t");
+    assert.equal(calls.length, 1, String(status));
+  }
+  const pulse = apiWith(() => { throw new TypeError("offline"); });
+  await pulse.api.pulse("t");
+  assert.equal(pulse.calls.length, 1);
+});
+
+test("a server that hangs is not waited for three times over", async () => {
+  const hang = apiWith((call) => new Promise<Response>((_, reject) => call.init.signal?.addEventListener("abort", () => reject(new Error("aborted")))), { timeoutMs: 30 });
+  assert.deepEqual(await hang.api.ping("t"), { ok: false, reason: "network" });
+  assert.equal(hang.calls.length, 1);
 });

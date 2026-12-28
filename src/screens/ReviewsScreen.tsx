@@ -7,7 +7,7 @@ import { askFilters, askLabel, askTone, filterAsked, periodName, reviewLine, sav
 import type { Session } from "../session";
 import { Banner, Button, Card, FilterPills, Tabs, Text, color, space, type PillItem, type TabItem, dialog, Swap } from "../ui";
 import { Header, LoadState, Notice, Pill, Stat, type Load } from "./parts";
-import { pageKey, recall, remember } from "../screenCache";
+import { pageKey, recall, remember, keepLast, LAST_DATA, SHOPIFY_SLOW } from "../screenCache";
 import { CardsSkeleton, StatsAndCardsSkeleton } from "../ui/skeletons";
 import { dockPad } from "./dock";
 
@@ -35,13 +35,22 @@ export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {
   const fetchData = useCallback(async (quiet: boolean) => {
     const mine = ++latest.current;
     if (!quiet) setLoad("loading");
+    const key = pageKey("reviews", days);
+    const last = recall<ReviewsData>(key);
+    if (last !== null) { hasData.current = true; setData(last); } // seen before: shown at once, and refreshed in the background
     const result = await api.reviews(session.token, days);
     if (mine !== latest.current) return;
     setRefreshing(false);
-    if (result.ok) { hasData.current = true; remember(pageKey("reviews", days), result); setData(result); setLoad("ready"); return; }
+    if (result.ok) {
+      const { value, old } = keepLast(result, last);
+      hasData.current = true;
+      remember(key, value); setData(value); setLoad("ready");
+      if (old || value.asOf) setNotice({ text: old ? LAST_DATA : SHOPIFY_SLOW, ok: false });
+      return;
+    }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
+    if (last !== null) setNotice({ text: LAST_DATA, ok: false });
     if (!quiet || !hasData.current) setLoad(result.reason === "network" ? "offline" : "problem");
-    else setNotice({ text: "Could not refresh. Showing the last data.", ok: false });
   }, [api, session.token, days, onSignedOut]);
 
   useEffect(() => {

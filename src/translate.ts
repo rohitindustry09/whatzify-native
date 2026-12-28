@@ -1,5 +1,5 @@
 /**
- * Which customer messages get a "translate" button, and the words around a translation. Pure, so every case can be tested.
+ * Which messages get a "translate" button, and the words around a translation. Pure, so every case can be tested.
  *
  * The language is judged on the phone, before anything is sent anywhere: text in another script is not English, accented Latin text
  * points to another language, and Latin text with hardly any English words (romanised Hindi, say) is flagged too. A wrong guess costs
@@ -57,10 +57,10 @@ export function looksNonEnglish(text: string): boolean {
 
 const PLACEHOLDER_ONLY = /^\[[^\]]*\]$/; // "[Customer sent a voice message]" with no real file or words
 
-/** Does this message get the translate button? Only what the customer wrote, and only when it is probably not English. */
-export function canTranslate(message: { role: string }, text: string): boolean {
+/** Does this message get the translate button? Whoever wrote it, the customer, the AI or the team, when it is probably not English. */
+export function canTranslate(text: string): boolean {
   const body = text.trim();
-  if (message.role !== "user" || !body || PLACEHOLDER_ONLY.test(body)) return false;
+  if (!body || PLACEHOLDER_ONLY.test(body)) return false;
   return looksNonEnglish(body);
 }
 

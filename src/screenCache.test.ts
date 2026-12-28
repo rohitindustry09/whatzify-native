@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { closeCache, forgetAll, openCache, recall, remember } from "./screenCache";
+import { closeCache, forgetAll, openCache, recall, remember, keepLast } from "./screenCache";
 
 beforeEach(() => { openCache(); forgetAll(); });
 
@@ -55,4 +55,13 @@ test("linking again makes remembering work again", () => {
   openCache();
   remember("home", 1);
   assert.equal(recall("home"), 1);
+});
+
+test("a list that could not be read never replaces the last good one", () => {
+  type List = { error: string | null; rows: number[] };
+  const good: List = { error: null, rows: [1, 2] }, bad: List = { error: "Orders could not be loaded", rows: [] };
+  assert.deepEqual(keepLast(bad, good), { value: good, old: true });
+  assert.deepEqual(keepLast(good, bad), { value: good, old: false });
+  assert.deepEqual(keepLast(bad, null), { value: bad, old: false });
+  assert.deepEqual(keepLast(bad, bad), { value: bad, old: false });
 });

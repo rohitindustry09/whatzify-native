@@ -69,7 +69,7 @@ export type OrderRow = {
   conf: AutoState; answer: string | null; ship: AutoState;
 };
 export type OrdersQuery = { q: string; days: number | null; status: string };
-export type OrdersData = { q: string; days: number | null; status: string; error: string | null; orders: OrderRow[]; total: number; counts: Record<string, number>; capped: boolean };
+export type OrdersData = { q: string; days: number | null; status: string; error: string | null; orders: OrderRow[]; total: number; counts: Record<string, number>; capped: boolean; /** set when Shopify was slow or down and this is the last list it sent */ asOf: string | null };
 export type OrdersResult = ({ ok: true } & OrdersData) | Failure;
 export type OrderIntent = "send_confirmation" | "send_shipping";
 export type Persona = { assistantName: string; tone: string; language: string; welcomeMessage: string; responseLength: string; instructions: string; sessionIdleMinutes: number };
@@ -123,7 +123,7 @@ export type ReviewTally = { total: number; received: number; read: number; sent:
 export type ReviewBatch = { batchId: string; source: string; at: string; tally: ReviewTally; people: ReviewPerson[] };
 export type ReviewLeftOut = { id: string; order: string; customer: string; product: string; status: string; reason: string };
 export type ReviewsData = {
-  days: number | null; error: string | null; capped: boolean; storeName: string; connected: boolean; whatsappReady: boolean;
+  days: number | null; error: string | null; capped: boolean; storeName: string; connected: boolean; whatsappReady: boolean; /** see OrdersData */ asOf: string | null;
   queue: { waiting: number; next: string | null; last: string | null };
   cfg: { autoEnabled: boolean; autoSince: string | null; delayDays: number; sendFromHour: number; sendToHour: number; dailyCap: number; hasReviewLink: boolean };
   leftOut: ReviewLeftOut[]; // orders Shopify calls delivered, whose note says they were not
@@ -158,6 +158,7 @@ export type SuggestResult =
 
 export type IdeasResult = { ok: true; ideas: TemplateIdea[] } | Failure | { ok: false; reason: "not_found" | "too_slow" | "busy" | "unavailable" };
 
+export type TranslateManyResult = { ok: true; results: ({ text: string; from: string } | null)[] } | Failure | { ok: false; reason: "unavailable" };
 export type TranslateResult = { ok: true; text: string; from: string } | Failure | { ok: false; reason: "too_long" } | { ok: false; reason: "unavailable" };
 
 /** The newest build of this app the server knows about, per platform. null means nothing newer is published. */
@@ -184,6 +185,8 @@ export type Api = {
   templateIdeas: (token: string, ask: IdeasAsk) => Promise<IdeasResult>;
   /** One customer message into English. The server asks Google; the phone never does. */
   translate: (token: string, text: string) => Promise<TranslateResult>;
+  /** Up to 20 messages of one chat. A null is a message that could not be translated. */
+  translateMany: (token: string, texts: string[]) => Promise<TranslateManyResult>;
   home: (token: string) => Promise<HomeResult>;
   whatsapp: (token: string) => Promise<WhatsappResult>;
   whatsappCommand: (token: string, command: WhatsappCommand) => Promise<CommandResult>;
@@ -207,8 +210,12 @@ export type Api = {
 
 const MAX_REASON_CHARS = 200;
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 15_000; // the server itself gives up on Shopify after 8 seconds and then answers with what it has
+const RETRY_AFTER_MS = [700, 2_000];
+const RESTARTING = new Set([502, 503, 504]);
+const PULSE_PATH = "/api/m/pulse";
 const PLAYGROUND_TIMEOUT_MS = 60_000;
+const TRANSLATE_CHAT_TIMEOUT_MS = 30_000; // twenty messages, a few at a time
 const PICTURE_TIMEOUT_MS = 90_000; // a few megabytes over a slow phone connection
 // Plain http is only for a computer on your own network while developing (the Android emulator reaches your PC at 10.0.2.2).
 const PRIVATE_HOST = /^(localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/;
@@ -465,10 +472,12 @@ const parseBatch = (v: unknown): ReviewBatch | null => {
 
 const rows = <T>(v: unknown, parse: (item: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(parse).filter((x): x is T => x !== null) : []);
 
-export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, now = () => new Date() }: { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number; now?: () => Date }): Api {
+type ApiOptions = { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number; /** pauses before the second and third try of a page load */ retryAfterMs?: number[]; now?: () => Date };
+
+export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, retryAfterMs = RETRY_AFTER_MS, now = () => new Date() }: ApiOptions): Api {
   const base = assertSafeBaseUrl(baseUrl);
 
-  async function request(path: string, method: "GET" | "POST", payload?: unknown, token?: string, limitMs = timeoutMs): Promise<Raw> {
+  async function once(path: string, method: "GET" | "POST", payload: unknown, token: string | undefined, limitMs: number): Promise<Raw & { hung?: boolean }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), limitMs);
     try {
@@ -480,9 +489,23 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const wait = Number(res.headers.get("retry-after"));
       return { kind: "response", status: res.status, body, ...(Number.isFinite(wait) && wait > 0 ? { retryAfterSec: wait } : {}) };
     } catch {
-      return { kind: "network" }; // offline, timed out, or the connection dropped
+      return { kind: "network", hung: controller.signal.aborted }; // offline, timed out, or the connection dropped
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Loading a page is tried again by itself after a dropped connection, or while the server is restarting (502, 503, 504). Anything that sends
+   * or changes something is asked exactly once: the server may have done it before the connection dropped, and a customer must not get it twice.
+   */
+  async function request(path: string, method: "GET" | "POST", payload?: unknown, token?: string, limitMs = timeoutMs): Promise<Raw> {
+    const pauses = method === "GET" && path !== PULSE_PATH ? retryAfterMs : []; // the pulse asks again in a few seconds anyway
+    for (let attempt = 0; ; attempt++) {
+      const raw = await once(path, method, payload, token, limitMs);
+      const passing = raw.kind === "network" ? !raw.hung : RESTARTING.has(raw.status);
+      if (!passing || attempt >= pauses.length) return raw;
+      await new Promise((done) => setTimeout(done, pauses[attempt]));
     }
   }
 
@@ -585,7 +608,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       return profile ? { ok: true, profile } : SERVER;
     },
     async pulse(token) {
-      const raw = await request("/api/m/pulse", "GET", undefined, token);
+      const raw = await request(PULSE_PATH, "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;
       if (raw.status === 401) return { ok: false, reason: "unauthorized" };
       const marker = raw.status === 200 && raw.body?.ok === true ? text(raw.body, "marker") : null;
@@ -636,6 +659,16 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const translated = raw.status === 200 && raw.body?.ok === true ? text(raw.body, "text") : null;
       return translated ? { ok: true, text: translated, from: text(raw.body, "from") ?? "" } : SERVER;
     },
+    async translateMany(token, texts) {
+      const raw = await request("/api/m/translate", "POST", { texts }, token, TRANSLATE_CHAT_TIMEOUT_MS);
+      if (raw.kind === "network") return NETWORK;
+      if (raw.status === 401) return { ok: false, reason: "unauthorized" };
+      if (raw.status === 429) return { ok: false, reason: "rate_limited", ...(raw.retryAfterSec ? { retryAfterSec: raw.retryAfterSec } : {}) };
+      if (raw.status === 502) return { ok: false, reason: "unavailable" };
+      const results = raw.status === 200 && raw.body?.ok === true ? raw.body.results : null;
+      if (!Array.isArray(results) || results.length !== texts.length) return SERVER;
+      return { ok: true, results: results.map((r) => { const words = text(asObject(r), "text"); return words ? { text: words, from: text(asObject(r), "from") ?? "" } : null; }) };
+    },
     async home(token) {
       const raw = await request("/api/m/home", "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;
@@ -678,7 +711,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (!b) return SERVER;
       return {
         ok: true, q: str(b.q), days: typeof b.days === "number" ? b.days : null, status: str(b.status, "all"), error: orNull(b.error), orders: rows(b.orders, parseOrder),
-        total: num(b.total), counts: counts(b.counts), capped: flag(b.capped),
+        total: num(b.total), counts: counts(b.counts), capped: flag(b.capped), asOf: nullableStr(b.asOf),
       };
     },
     async orderAction(token, intent, orderId) {
@@ -754,7 +787,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       const q = asObject(b.queue) ?? {};
       const c = asObject(b.cfg) ?? {};
       return {
-        ok: true, days: typeof b.days === "number" ? b.days : null, error: nullableStr(b.error), capped: flag(b.capped), storeName: str(b.storeName), connected: flag(b.connected), whatsappReady: flag(b.whatsappReady),
+        ok: true, days: typeof b.days === "number" ? b.days : null, error: nullableStr(b.error), capped: flag(b.capped), asOf: nullableStr(b.asOf), storeName: str(b.storeName), connected: flag(b.connected), whatsappReady: flag(b.whatsappReady),
         queue: { waiting: num(q.waiting), next: nullableStr(q.next), last: nullableStr(q.last) },
         cfg: { autoEnabled: flag(c.autoEnabled), autoSince: nullableStr(c.autoSince), delayDays: num(c.delayDays), sendFromHour: num(c.sendFromHour), sendToHour: num(c.sendToHour), dailyCap: num(c.dailyCap), hasReviewLink: flag(c.hasReviewLink) },
         leftOut: rows(b.leftOut, parseLeftOut), rows: rows(b.rows, parseReviewRow), upcoming: rows(b.upcoming, parseUpcoming), batches: rows(b.batches, parseBatch),

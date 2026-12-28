@@ -60,6 +60,13 @@ const CONTACT: ChatContact = {
 // A drawn sample "photo", so the preview needs no network.
 const PHOTO = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8b04a"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs><rect width="440" height="440" fill="url(#g)"/><circle cx="220" cy="190" r="86" fill="#f5d48a" opacity=".9"/><rect x="150" y="270" width="140" height="60" rx="14" fill="#f5d48a" opacity=".9"/></svg>');
 
+const ENGLISH_OF: [string, string, string][] = [ // a few real pairs, so the whole-chat button has something to show
+  ["ನಮಸ್ಕಾರ", "Hello, how much is this idol?", "kn"],
+  ["mujhe", "I want this idol, how much is it, brother?", "hi"],
+  ["நான் ஆர்டர்", "I placed an order, but it has not arrived yet. When will it come?", "ta"],
+  ["உங்கள் ஆர்டர்", "Your order has been shipped. 📦 It will reach you in 3 to 5 days.", "ta"],
+  ["தயவுசெய்து", "Please tell me your order ID and full name.", "ta"],
+];
 let hinglishTried = false;
 let ideaRounds = 0; // the sample ideas change on every refresh, and every fourth try fails
 const SAMPLE_IDEAS = {
@@ -93,6 +100,9 @@ const MESSAGES: ChatMessage[] = [
   { id: "m9", role: "user", body: "[Customer sent a document]", status: "read", source: "customer", createdAt: ago(3), cards: [], media: { id: "x2", kind: "document", mime: "application/pdf", name: "Wedding gift quote.pdf", size: 2_411_724, url: "https://preview.invalid/x.pdf" } },
   { id: "m10", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3", kind: "audio", mime: "audio/wav", name: null, size: 48_000, url: toneWav(3) } },
   { id: "m12", role: "user", body: "ನಮಸ್ಕಾರ, ಈ ಮೂರ್ತಿಯ ಬೆಲೆ ಎಷ್ಟು?", status: "read", source: "customer", createdAt: ago(1), cards: [] },
+  { id: "m12a", role: "user", body: "நான் ஆர்டர் போட்டிருந்தேன், இதுவரை வரவில்லை. எப்போது வரும்?", status: "read", source: "customer", createdAt: ago(1), cards: [] },
+  { id: "m12b", role: "assistant", body: "உங்கள் ஆர்டர் அனுப்பப்பட்டுள்ளது. 📦 3 முதல் 5 நாட்களில் வந்து சேரும்.", status: "delivered", source: "ai", createdAt: ago(1), cards: [] },
+  { id: "m12c", role: "agent", body: "தயவுசெய்து உங்கள் ஆர்டர் ஐடி மற்றும் முழுப் பெயரைக் கூறுங்கள்.", status: "sent", source: "agent", createdAt: ago(1), cards: [] },
   { id: "m13", role: "user", body: "mujhe yeh murti chahiye, kitne ka hai bhai", status: "read", source: "customer", createdAt: ago(1), cards: [] },
   { id: "m10b", role: "user", body: "[Customer sent a voice message]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x3b", kind: "audio", mime: "audio/ogg", name: null, size: 21_000, url: "https://preview.invalid/never-loads.ogg" } }, // never loads: shows the loading sweep, then "try again"
   { id: "m11", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(2), cards: [], media: { id: "x4", kind: "video", mime: "video/mp4", name: null, size: 0, note: "too_large", url: "" } },
@@ -105,7 +115,7 @@ const ORDERS: OrderRow[] = [
   { id: "o3", name: "#1040", placed: day(2000), customer: "Dev Patel", phone: "+91 97777 33344", email: "dev@example.com", payment: "Payment pending", fulfillment: "returned", note: "This shipment has been Returned", why: { status: "The courier's note says the parcel was returned to you.", confirmation: "Failed. This number is not on WhatsApp.", shipping: "Not sent. The note on this order says the parcel was returned.", review: "Not asked. The courier's note says the parcel was returned to you." }, items: "Brass Elephant Urli", total: "₹5,399", conf: { status: "FAILED", detail: "Number not on WhatsApp" }, answer: null, ship: null },
   { id: "o4", name: "#1039", placed: day(3000), customer: "Kiran Rao", phone: "+91 96666 55566", email: "kiran@example.com", payment: "Paid", fulfillment: "coming back", note: "In Transit For Return", why: { status: "From the note: Customer refused the parcel.", confirmation: "Not sent. This automation is switched off.", shipping: "Waiting to go out. If it stays here, check the WhatsApp connection.", review: "Not asked. From the note: Customer refused the parcel." }, items: "Handcrafted Brass Lota", total: "₹3,499", conf: null, answer: null, ship: { status: "QUEUED", detail: "" } },
 ];
-const ORDERS_DATA: OrdersData = {
+const ORDERS_DATA: OrdersData = { asOf: null,
   q: "", days: 7, status: "all", error: null, orders: ORDERS, total: ORDERS.length, capped: false,
   counts: { all: 4, pending: 1, shipped: 0, delivered: 1, returned: 2, attention: 0, confirmed: 1, awaiting: 1, changes: 0, unconfirmed: 1, unpaid: 1, cancelled: 0 },
 };
@@ -151,7 +161,7 @@ const AUTOMATIONS: AutomationsData = {
   ],
 };
 
-const REVIEWS: ReviewsData = {
+const REVIEWS: ReviewsData = { asOf: null,
   days: 30, error: null, capped: false, storeName: "The Brasstown", connected: true, whatsappReady: true,
   queue: { waiting: 3, next: ago(-120), last: ago(300) },
   cfg: { autoEnabled: true, autoSince: ago(20000), delayDays: 3, sendFromHour: 10, sendToHour: 19, dailyCap: 20, hasReviewLink: true },
@@ -232,7 +242,14 @@ export const fakeApi: Api = {
       { label: "Offer the checkout link", text: "Would you like me to create a secure checkout link for you? 🛒" },
     ] };
   },
+  translateMany: async (token, texts) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const answers = await Promise.all(texts.map((t) => Promise.resolve(ENGLISH_OF.find(([start]) => t.startsWith(start))).then((hit) => (hit ? { text: hit[1], from: hit[2] } : { text: t, from: "en" }))));
+    return { ok: true, results: answers };
+  },
   translate: async (_token, text) => {
+    const known = ENGLISH_OF.find(([start]) => text.startsWith(start) && !text.startsWith("mujhe") && !text.startsWith("ನಮಸ್ಕಾರ"));
+    if (known) return { ok: true, text: known[1], from: known[2] };
     await new Promise((resolve) => setTimeout(resolve, 700)); // long enough to see the spinner
     if (text.startsWith("mujhe") && !hinglishTried) { hinglishTried = true; return { ok: false, reason: "unavailable" }; } // first try fails, to show the retry
     if (text.startsWith("ನಮಸ್ಕಾರ")) return { ok: true, text: "Hello, how much is this idol?", from: "kn" };

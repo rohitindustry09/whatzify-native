@@ -39,13 +39,11 @@ test("a web address or number inside foreign text does not hide it", () => {
   assert.equal(looksNonEnglish("ಇದು https://www.thebrasstown.com/products/x ಎಷ್ಟು"), true);
 });
 
-test("only the customer's own words get the translate button", () => {
-  const kannada = "ನಮಸ್ಕಾರ";
-  assert.equal(canTranslate({ role: "user" }, kannada), true);
-  for (const role of ["assistant", "agent", "note", "system"]) assert.equal(canTranslate({ role }, kannada), false, role);
-  assert.equal(canTranslate({ role: "user" }, "How much?"), false);
-  assert.equal(canTranslate({ role: "user" }, "[Customer sent a voice message]"), false);
-  assert.equal(canTranslate({ role: "user" }, ""), false);
+test("everyone's messages can be translated, the AI's and the team's too", () => {
+  assert.equal(canTranslate("உங்கள் கார்ட் தற்போது காலியாக உள்ளது."), true);
+  assert.equal(canTranslate("Your cart is empty right now."), false);
+  assert.equal(canTranslate("[Customer sent an image]"), false);
+  assert.equal(canTranslate("   "), false);
 });
 
 test("a language code becomes its name, and an unknown one still reads sensibly", () => {

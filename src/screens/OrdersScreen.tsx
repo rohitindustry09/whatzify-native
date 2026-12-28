@@ -7,7 +7,7 @@ import { pairMessage } from "../messages";
 import { ORDER_PERIODS, ORDER_TABS, autoLabel, autoTone, orderSendNotice, periodName, whyLines } from "../pageFormat";
 import type { Session } from "../session";
 import { Header, LoadState, Notice, Pill, type Load } from "./parts";
-import { pageKey, recall, remember } from "../screenCache";
+import { pageKey, recall, remember, keepLast, LAST_DATA, SHOPIFY_SLOW } from "../screenCache";
 import { OrdersSkeleton } from "../ui/skeletons";
 import { dockPad } from "./dock";
 
@@ -24,6 +24,7 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
   const [load, setLoad] = useState<Load>(data === null ? "loading" : "ready");
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const [outdated, setOutdated] = useState<string | null>(null); // why the rows on screen are not the newest
   const [busy, setBusy] = useState<string | null>(null);
   const latest = useRef(0);
   const sending = useRef(false);
@@ -40,11 +41,20 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
     const mine = ++latest.current;
     if (!quiet) setLoad("loading");
     const asked = { status: filters.status, days: filters.days, typed: query };
+    const key = pageKey("orders", asked.status, asked.days, asked.typed);
+    const last = recall<OrdersData>(key);
+    if (last !== null) { hasData.current = true; setData(last); setShown(asked); } // seen before: shown at once, and refreshed in the background
     const result = await api.orders(session.token, { q: query, days: filters.days, status: filters.status });
     if (mine !== latest.current) return;
     setRefreshing(false);
-    if (result.ok) { hasData.current = true; remember(pageKey("orders", asked.status, asked.days, asked.typed), result); setData(result); setShown(asked); setLoad("ready"); return; }
+    if (result.ok) {
+      const { value, old } = keepLast(result, last);
+      hasData.current = true;
+      remember(key, value); setData(value); setShown(asked); setOutdated(old ? LAST_DATA : value.asOf ? SHOPIFY_SLOW : null); setLoad("ready");
+      return;
+    }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
+    if (last !== null) setOutdated(LAST_DATA);
     if (!quiet || !hasData.current) setLoad(result.reason === "network" ? "offline" : "problem");
   }, [api, session.token, filters.status, filters.days, query, onSignedOut]);
 
@@ -94,7 +104,7 @@ export function OrdersScreen({ api, session, onSignedOut }: Props) {
         <FilterPills items={periods} selected={String(filters.days)} onSelect={pickPeriod} />
       </View>
       <Tabs items={tabs} selected={filters.status} onSelect={(status) => setFilters({ ...filters, status })} />
-      {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : null}
+      {notice ? <Notice text={notice.text} tone={notice.ok ? "ok" : "warn"} /> : outdated && !stale ? <Notice text={outdated} tone="warn" /> : null}
       <Swap ready={!(data === null || stale)} fallback={<LoadState load={load === "ready" ? "loading" : load} onRetry={() => void fetchOrders(false)} skeleton={<OrdersSkeleton />} />}>
         {data === null || stale ? null : data.error ? (
         <View style={styles.center}>

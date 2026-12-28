@@ -25,6 +25,14 @@ export function remember<T>(key: string, value: T): void {
   }
 }
 
+/** A new answer that says "could not be read" never replaces a good one: `old` tells the page to say so. */
+export function keepLast<T extends { error: string | null }>(next: T, last: T | null): { value: T; old: boolean } {
+  return next.error !== null && last !== null && last.error === null ? { value: last, old: true } : { value: next, old: false };
+}
+
+export const LAST_DATA = "Could not refresh. Showing the last data.";
+export const SHOPIFY_SLOW = "Shopify is slow right now. This is the last list it sent.";
+
 export function forgetAll(): void {
   pages.clear();
 }

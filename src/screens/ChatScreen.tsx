@@ -17,7 +17,7 @@ import { DetailsSheet } from "./DetailsSheet";
 import { MediaBubble } from "./MediaBubble";
 import { TranslateButton, TranslatedBox } from "./TranslateParts";
 import { canTranslate } from "../translate";
-import type { TranslationState } from "../translationState";
+import { chatNeedsTranslation, type TranslationState } from "../translationState";
 import { useTranslations } from "../useTranslations";
 import { useSuggest } from "../useSuggest";
 import { useCopiedPicture } from "../useCopiedPicture";
@@ -26,9 +26,12 @@ import { useOutgoingPictures } from "../useOutgoingPictures";
 import { NeedsYou } from "./NeedsYou";
 import { PictureSheet } from "./PictureSheet";
 import { canSuggest } from "../suggest";
+import { pageKey, recall, remember } from "../screenCache";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
+type OpenChat = { contact: ChatContact; messages: ChatMessage[]; stale?: boolean };
+const LAST_CHAT = "Could not refresh. New messages may be missing.";
 type Sheet = "none" | "menu" | "details";
 
 const SOURCE_LABEL: Record<string, string> = { ai: "AI", agent: "You", automation: "Automation", campaign: "Campaign" };
@@ -45,9 +48,10 @@ const keyOf = (action: PhoneAction) => ("text" in action ? `${action.type}:${act
 const unreadSignature = (unread: number, messages: ChatMessage[]) => `${unread}:${messages[messages.length - 1]?.id ?? ""}`;
 
 export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut }: Props) {
-  const [contact, setContact] = useState<ChatContact | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [load, setLoad] = useState<Load>("loading");
+  const lastSeen = useRef(recall<OpenChat>(pageKey("chat", waId))); // what this chat showed last time: there at once, while it refreshes
+  const [contact, setContact] = useState<ChatContact | null>(lastSeen.current?.contact ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(lastSeen.current?.messages ?? []);
+  const [load, setLoad] = useState<Load>(lastSeen.current ? "ready" : "loading");
   const [drafts, setDrafts] = useState({ reply: "", note: "" }); // a note typed in the wrong tab cannot be sent to the customer
   const [composerMode, setComposerMode] = useState<ComposerMode>("reply");
   const [busy, setBusy] = useState(false);
@@ -65,7 +69,9 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const markedFor = useRef<string | null>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
-  const translations = useTranslations(api, session.token, onSignedOut); // English versions of messages: kept only while this chat is open
+  const said = useMemo(() => messages.map((m) => ({ id: m.id, text: wordsOf(m) })), [messages]);
+  const translations = useTranslations(api, session.token, said, onSignedOut, setNotice); // English versions of messages: kept only while this chat is open
+  const foreign = useMemo(() => chatNeedsTranslation(said), [said]);
   const copiedPicture = useCopiedPicture(load === "ready" && contact !== null && !contact.blocked);
   const suggestion = useSuggest(api, session.token, waId, onSignedOut); // the sparkle: an AI-drafted reply, kept only until you use or close it
   const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
@@ -76,13 +82,21 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
 
   const fetchChat = useCallback(async (quiet: boolean) => {
     const mine = ++latest.current;
-    if (!quiet) setLoad("loading");
+    if (!quiet && !lastSeen.current) setLoad("loading");
     const result = await api.chat(session.token, waId);
     if (mine !== latest.current) return;
-    if (result.ok) { setContact(result.contact); setMessages(result.messages); setLoad("ready"); return; }
+    if (result.ok) {
+      const { contact: who, messages: said } = result;
+      if (lastSeen.current?.stale) setNotice(null);
+      lastSeen.current = { contact: who, messages: said };
+      remember<OpenChat>(pageKey("chat", waId), lastSeen.current);
+      setContact(who); setMessages(said); setLoad("ready");
+      return;
+    }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
     if (result.reason === "not_found") { setLoad("missing"); return; }
-    if (!quiet) setLoad(result.reason === "network" ? "offline" : "problem"); // a quiet refresh that fails leaves the messages as they are
+    if (lastSeen.current) { if (!quiet) { lastSeen.current = { ...lastSeen.current, stale: true }; setNotice(LAST_CHAT); } return; } // the messages stay as they are
+    if (!quiet) setLoad(result.reason === "network" ? "offline" : "problem");
   }, [api, session.token, waId, onSignedOut]);
 
   useEffect(() => {
@@ -184,6 +198,12 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
             {contact ? <Text variant="bodySm" tone="subdued" numberOfLines={1}>{modeLabel(contact.aiMode)}{contact.status === "resolved" ? " · Resolved" : ""}{contact.pinned ? " · Pinned" : ""}{contact.archived ? " · Archived" : ""}</Text> : null}
           </View>
         </Pressable>
+        {foreign ? (
+          <IconButton
+            name="languageTranslate" label={translations.whole ? "Hide the English translations" : "Translate the whole chat to English"}
+            onPress={translations.toggleWhole} filled on={translations.whole} busy={translations.busy}
+          />
+        ) : null}
         {contact ? <IconButton name="menuHorizontal" label="Chat actions" onPress={() => setSheet("menu")} filled /> : null}
       </View>
 
@@ -280,6 +300,9 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   );
 }
 
+/** What a message says. With a real file shown, the "[Customer sent an image]" placeholder is dropped and only the caption stays. */
+const wordsOf = (message: ChatMessage): string => (message.media ? captionOf(message.body) : message.body);
+
 type BubbleProps = {
   message: ChatMessage; canResend: boolean; onResend: () => void; mediaUrl: (path: string) => string;
   translation?: TranslationState; onTranslate: (id: string, text: string) => void;
@@ -288,20 +311,20 @@ type BubbleProps = {
 function Bubble({ message, canResend, onResend, mediaUrl, translation, onTranslate }: BubbleProps) {
   const mine = message.role !== "user";
   const media = message.media;
-  // With a real file shown, the "[Customer sent an image]" placeholder is dropped and only what the customer typed stays.
-  const text = media ? captionOf(message.body) : message.body;
+  const text = wordsOf(message);
   const note = message.role === "note";
   const failed = message.status === "failed";
   const titles = message.cards.map((c) => (typeof c === "object" && c !== null && typeof (c as { title?: unknown }).title === "string" ? (c as { title: string }).title : "Product"));
   const back = failed ? color.bubbleFailed : note ? color.bubbleNote : mine ? color.bubbleMine : color.bgSurface;
-  const translatable = canTranslate(message, text); // only the customer's own words, and only when they are probably not English
+  const translate = canTranslate(text) ? <View style={styles.translateSlot}><TranslateButton state={translation} onPress={() => onTranslate(message.id, text)} /></View> : null;
   return (
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
+      {mine ? translate : null}
       <View style={[styles.bubble, { backgroundColor: back }, mine ? styles.cornerMine : styles.cornerTheirs, !mine && styles.bubbleTheirs]}>
         {mine ? <Text variant="bodyXs" weight="semibold" tone="subdued">{note ? "Private note" : SOURCE_LABEL[message.source] ?? "AI"}</Text> : null}
         {media ? <MediaBubble media={media} url={mediaUrl(media.url)} /> : null}
         {text ? <RichText variant="bodyMd" selectable>{text}</RichText> : null}
-        {translatable ? <TranslatedBox state={translation} /> : null}
+        {translate ? <TranslatedBox state={translation} /> : null}
         {titles.map((t, i) => (
           <View key={`${i}-${t}`} style={styles.productCard}>
             <Icon name="package" size={16} tint={color.icon} />
@@ -314,7 +337,7 @@ function Bubble({ message, canResend, onResend, mediaUrl, translation, onTransla
           <Button variant="plain" tone="critical" onPress={onResend} disabled={!canResend} accessibilityLabel="Send this message again">Send again</Button>
         ) : null}
       </View>
-      {translatable ? <View style={styles.translateSlot}><TranslateButton state={translation} onPress={() => onTranslate(message.id, text)} /></View> : null}
+      {mine ? null : translate}
     </View>
   );
 }

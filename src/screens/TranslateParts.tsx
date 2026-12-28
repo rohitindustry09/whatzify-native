@@ -5,7 +5,7 @@ import type { TranslationState } from "../translationState";
 
 const BUTTON = 36;
 
-/** The round translate button beside a customer's message. Filled while the English version is showing. */
+/** The round translate button beside a message. Filled while the English version is showing. */
 export function TranslateButton({ state, onPress }: { state?: TranslationState; onPress: () => void }) {
   const open = state?.status === "done" && state.open;
   const label = !state ? "Translate this message to English"
@@ -24,7 +24,7 @@ export function TranslateButton({ state, onPress }: { state?: TranslationState; 
   );
 }
 
-/** What goes under the customer's own words: the English text, a short wait notice, or why it did not work. Nothing when it is hidden. */
+/** What goes under the original words: the English text, a short wait notice, or why it did not work. Nothing when it is hidden. */
 export function TranslatedBox({ state }: { state?: TranslationState }) {
   if (!state) return null;
   if (state.status === "loading") return <View style={styles.box}><Text variant="bodySm" tone="subdued">Translating…</Text></View>;
