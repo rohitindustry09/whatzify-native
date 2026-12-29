@@ -65,7 +65,7 @@ function Picker({ api, token, saved, busy, onClose, onSave, onSignedOut }: Omit<
       <View style={styles.head}>
         <View style={styles.headText}>
           <Text variant="headingMd" accessibilityRole="header">Select chats to leave out</Text>
-          <Text variant="bodySm" tone="subdued">Tap every chat where the AI should stay quiet after you reply.</Text>
+          <Text variant="bodySm" tone="subdued">Tap every chat that should stay with you once it needs a human.</Text>
         </View>
         <IconButton name="x" label="Close without saving" onPress={onClose} filled />
       </View>

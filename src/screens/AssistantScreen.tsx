@@ -103,22 +103,22 @@ function BrandCard({ data, busy, onSave }: { data: AssistantData; busy: boolean;
   );
 }
 
-/** After you reply in a chat the AI normally stays quiet. This brings it back for plain store questions once you have been quiet a while, and the switch turns it off again at once. */
+/** A chat that needs a human normally stays with you. This gives it back to the AI once you have not replied there for a while. */
 function ResumeCard({ data, busy, onSave }: { data: AssistantData; busy: boolean; onSave: (on: boolean, minutes: number) => void }) {
   const [minutes, setMinutes] = useState(String(data.autoResumeMinutes));
   const parsed = resumeMinutesFrom(minutes);
   const changed = parsed !== null && parsed !== data.autoResumeMinutes;
   return (
     <Card>
-      <CardTitle>Auto-resume after you reply</CardTitle>
+      <CardTitle>Auto-resume</CardTitle>
       <SwitchRow
         title="Let the AI take over again" hint={resumeHint(data.autoResume, data.autoResumeMinutes)} value={data.autoResume} busy={busy}
         onToggle={() => onSave(!data.autoResume, parsed ?? data.autoResumeMinutes)}
       />
       <TextField
-        label={`Quiet for (minutes, ${MIN_RESUME_MINUTES} to ${MAX_RESUME_MINUTES})`} value={minutes} onChangeText={setMinutes} maxLength={4} keyboardType="number-pad"
+        label={`Without your reply for (minutes, ${MIN_RESUME_MINUTES} to ${MAX_RESUME_MINUTES})`} value={minutes} onChangeText={setMinutes} maxLength={4} keyboardType="number-pad"
         error={parsed === null ? `Enter a whole number from ${MIN_RESUME_MINUTES} to ${MAX_RESUME_MINUTES}.` : undefined}
-        helpText="It answers a product, its price or stock, an order or shipping. It never answers chat, buying, complaints or refunds, and it stays quiet and alerts you if it is not sure."
+        helpText="This covers every chat that needs a human, old ones too, except the ones you leave out below. Refunds and complaints are still handed to you."
       />
       <Button disabled={busy || !changed} onPress={() => { if (parsed !== null) onSave(data.autoResume, parsed); }}>Save time</Button>
     </Card>

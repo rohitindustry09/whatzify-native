@@ -13,7 +13,7 @@ type Props = {
   onSignedOut: () => void;
 };
 
-/** The chats auto-resume leaves alone: once you have replied there, the AI stays quiet however long you are away. */
+/** The chats auto-resume leaves alone: once one of them needs a human, it stays with you however long you are away. */
 export function ResumeExceptCard({ api, token, chats, busy, onSave, onSignedOut }: Props) {
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function ResumeExceptCard({ api, token, chats, busy, onSave, onSignedOut 
   return (
     <Card>
       <CardTitle>Never auto-resume in these chats</CardTitle>
-      <Text variant="bodySm" tone="subdued">Once you reply in one of these chats, the AI stays quiet in it, even when auto-resume is on.</Text>
+      <Text variant="bodySm" tone="subdued">When one of these chats needs a human, it stays with you, even when auto-resume is on.</Text>
       {chats.length > 0 ? (
         <View style={styles.rows}>
           {chats.slice(0, SHOWN).map((c, i, all) => {

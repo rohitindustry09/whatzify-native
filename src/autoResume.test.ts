@@ -17,7 +17,8 @@ test("the switch and the time are sent as the text the server expects", () => {
 
 test("the hint says what the switch does right now", () => {
   assert.match(resumeHint(false, 30), /off/i);
-  assert.match(resumeHint(false, 30), /quiet|stays/i);
+  assert.match(resumeHint(false, 30), /stay with you/i);
+  assert.match(resumeHint(true, 30), /need a human go back to the AI/i);
   assert.match(resumeHint(true, 45), /45 minutes/);
   assert.match(resumeHint(true, 1), /1 minute\b/, "a single minute is not plural");
 });

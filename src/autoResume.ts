@@ -1,6 +1,6 @@
 /**
- * Auto-resume: after you reply in a chat the AI normally stays quiet. With this on, it answers plain store questions again once you have
- * been quiet for a while. Pure helpers for the switch's wording and what is sent to the server, so each case can be tested.
+ * Auto-resume: a chat that needs a human normally stays with you. With this on, it goes back to the AI once you have not replied there for
+ * a while. Pure helpers for the switch's wording and what is sent to the server, so each case can be tested.
  */
 export const MIN_RESUME_MINUTES = 5;
 export const MAX_RESUME_MINUTES = 1440;
@@ -20,6 +20,6 @@ export function resumeFields(on: boolean, minutes: number): Record<string, strin
 
 /** One line under the switch. */
 export function resumeHint(on: boolean, minutes: number): string {
-  if (!on) return "Off: once you reply in a chat, the AI stays quiet in it.";
-  return `On: the AI answers store questions again ${minutes} ${minutes === 1 ? "minute" : "minutes"} after you last replied.`;
+  if (!on) return "Off: chats that need a human stay with you.";
+  return `On: chats that need a human go back to the AI after ${minutes} ${minutes === 1 ? "minute" : "minutes"} without your reply.`;
 }
