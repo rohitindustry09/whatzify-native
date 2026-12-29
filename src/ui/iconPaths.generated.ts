@@ -38,6 +38,22 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
       "evenodd": true
     }
   ],
+  "phoneIn": [
+    {
+      "d": "M6.751 3c-2.03 0-3.861 1.681-3.527 3.855.42 2.737 1.442 5.012 3.12 6.715 1.68 1.705 3.962 2.78 6.801 3.216 2.174.334 3.854-1.497 3.854-3.527v-.727a1.75 1.75 0 0 0-1.306-1.693l-1.9-.498a1.75 1.75 0 0 0-1.276.153l-1.067.576c-.352.19-.663.165-.85.034a7.184 7.184 0 0 1-1.694-1.71c-.133-.192-.155-.509.036-.86l.572-1.05.001-.002c.211-.39.266-.846.153-1.276l-.498-1.9a1.75 1.75 0 0 0-1.693-1.306h-.726Zm-2.045 3.627c-.169-1.102.76-2.127 2.045-2.127h.726a.25.25 0 0 1 .242.187l.498 1.9a.252.252 0 0 1-.022.182l-.57 1.047c-.378.693-.496 1.64.045 2.428a8.678 8.678 0 0 0 2.071 2.09c.784.548 1.731.429 2.422.056l1.067-.576a.25.25 0 0 1 .182-.022l1.9.498a.25.25 0 0 1 .187.242v.727c0 1.284-1.025 2.213-2.126 2.044-2.587-.397-4.55-1.356-5.96-2.786-1.41-1.431-2.323-3.392-2.707-5.89Z",
+      "evenodd": true
+    },
+    {
+      "d": "M14.749 9.01a.75.75 0 0 0 0-1.5h-1.19l2.72-2.72a.75.75 0 0 0-1.06-1.06l-2.72 2.72v-1.19a.75.75 0 0 0-1.5 0v3c0 .414.336.75.75.75h3Z",
+      "evenodd": false
+    }
+  ],
+  "phoneOut": [
+    {
+      "d": "M6.75 4.5c-1.283 0-2.213 1.025-2.044 2.127.384 2.498 1.296 4.459 2.707 5.89 1.41 1.43 3.373 2.389 5.96 2.786 1.101.17 2.126-.76 2.126-2.044v-.727a.25.25 0 0 0-.187-.242l-1.9-.498a.25.25 0 0 0-.182.022l-1.067.576c-.69.373-1.638.492-2.422-.056a8.678 8.678 0 0 1-2.071-2.09c-.542-.787-.423-1.735-.045-2.428l.57-1.047a.252.252 0 0 0 .022-.182l-.498-1.9a.25.25 0 0 0-.242-.187h-.726Zm-3.526 2.355c-.334-2.174 1.497-3.856 3.527-3.855h.726a1.75 1.75 0 0 1 1.693 1.306l.498 1.9c.113.43.058.885-.153 1.276l-.001.002-.572 1.05c-.191.351-.169.668-.036.86a7.184 7.184 0 0 0 1.694 1.71c.187.13.498.156.85-.034l1.067-.576a1.75 1.75 0 0 1 1.276-.153l1.9.498a1.75 1.75 0 0 1 1.306 1.693v.727c0 2.03-1.68 3.86-3.854 3.527-2.838-.436-5.12-1.511-6.8-3.216-1.68-1.703-2.701-3.978-3.121-6.715Zm8.775-2.595a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-1.19l-2.72 2.72a.75.75 0 0 1-1.06-1.06l2.72-2.72h-1.19a.75.75 0 0 1-.75-.75Z",
+      "evenodd": true
+    }
+  ],
   "connect": [
     {
       "d": "M10.95 11a1.5 1.5 0 1 1 0 1.5h-4.7a2.75 2.75 0 0 1-2.75-2.75v-3.5a2.75 2.75 0 0 1 2.75-2.75h5.5a.75.75 0 0 1 0 1.5h-5.5c-.69 0-1.25.56-1.25 1.25v3.5c0 .69.56 1.25 1.25 1.25h4.7Z",
@@ -564,4 +580,4 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
   ]
 };
 
-export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "clipboard" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";
+export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "phoneIn" | "phoneOut" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "clipboard" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";

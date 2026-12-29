@@ -1,6 +1,7 @@
 import type {
   Api, AssistantData, AutomationLog, AutomationsData, ChatContact, ChatMessage, ChatSummary, HomeData, OrderRow, OrdersData, PlaygroundData, ReviewsData, WhatsappData,
 } from "../src/api";
+import type { ChatCall } from "../src/calls";
 import type { Session } from "../src/session";
 import { SAMPLE_VIDEO } from "./sampleVideo";
 
@@ -109,6 +110,14 @@ const MESSAGES: ChatMessage[] = [
   { id: "m11b", role: "user", body: "[Customer sent a video]", status: "read", source: "customer", createdAt: ago(1), cards: [], media: { id: "x5", kind: "video", mime: "video/mp4", name: null, size: 7_759_462, url: SAMPLE_VIDEO } },
 ];
 
+const CALLS: ChatCall[] = [ // oldest first, as the server sends them
+  { id: "c1", incoming: true, video: false, missed: false, title: "Incoming voice call", detail: "2 min 14 s", at: ago(60 * 24 * 21) },
+  { id: "c2", incoming: true, video: false, missed: true, title: "Missed voice call", detail: "Not answered", at: ago(0.9) },
+  { id: "c3", incoming: false, video: false, missed: false, title: "Outgoing voice call", detail: "No answer", at: ago(0.6) },
+  { id: "c4", incoming: false, video: false, missed: false, title: "Outgoing voice call", detail: "45 s", at: ago(0.4) },
+  { id: "c5", incoming: true, video: true, missed: true, title: "Missed video call", detail: "Not answered", at: ago(0.2) },
+];
+
 const ORDERS: OrderRow[] = [
   { id: "o1", name: "#1042", placed: day(120), customer: "Asha Verma", phone: "+91 98111 22334", email: "asha@example.com", payment: "Paid", fulfillment: "unfulfilled", note: "", why: { status: "It has not shipped yet.", confirmation: "Sent 28 Dec. The order came in and was not paid yet.", shipping: "Not sent yet. The order has not shipped.", review: "Not asked yet. It has not been delivered." }, items: "Brass Lord Ganesha on Swing", total: "₹2,940", conf: { status: "SENT", detail: "" }, answer: "confirmed", ship: null },
   { id: "o2", name: "#1041", placed: day(900), customer: "Meera Iyer", phone: "+91 90000 11122", email: "meera@example.com", payment: "Paid", fulfillment: "delivered", note: "", why: { status: "The courier reported it delivered on 26 Dec.", confirmation: "Not sent. The order is already paid, so it needs no confirmation.", shipping: "Sent 24 Dec. The order was shipped.", review: "Will be asked on 2 Jan, 7 days after delivery." }, items: "Brass Lakshmi and Ganesha Statue Set", total: "₹2,699", conf: { status: "SENT", detail: "" }, answer: null, ship: { status: "SENT", detail: "" } },
@@ -209,7 +218,7 @@ export const fakeApi: Api = {
     const chats = filter === "unread" ? CHATS.filter((c) => c.unread > 0) : filter === "today" ? CHATS.filter((c) => new Date(c.at ?? 0) >= midnight) : CHATS;
     return ok({ filter, q: "", total: chats.length, totalUnread: 6, chats });
   },
-  chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES }),
+  chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES, calls: CALLS }),
   shopper: async () => ({
     ok: true,
     profile: {

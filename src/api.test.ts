@@ -144,6 +144,11 @@ test("opening a chat encodes its id, returns the person and messages, and report
     assert.equal(result.contact.name, "Asha");
     assert.deepEqual(result.messages.map((m) => m.id), ["m1"]); // the unusable row is dropped
   }
+  const call = { id: "c1", incoming: true, video: false, missed: true, title: "Missed voice call", detail: "Not answered", at: "2026-12-08T10:00:00.000Z" };
+  const withCalls = await apiWith(() => json(200, { ok: true, contact: { waId: "1" }, messages: [], calls: [call, { id: "broken" }] })).api.chat("wzm_x", "1");
+  assert.deepEqual(withCalls.ok && withCalls.calls, [call]);
+  const olderServer = await apiWith(() => json(200, { ok: true, contact: { waId: "1" }, messages: [] })).api.chat("wzm_x", "1");
+  assert.deepEqual(olderServer.ok && olderServer.calls, []); // a server that does not know calls yet
   assert.deepEqual(await apiWith(() => json(404, { ok: false, error: "not_found" })).api.chat("wzm_x", "1"), { ok: false, reason: "not_found" });
   assert.deepEqual(await apiWith(() => json(401, {})).api.chat("wzm_x", "1"), { ok: false, reason: "unauthorized" });
 });

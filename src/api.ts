@@ -3,6 +3,7 @@
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
 import { isPlainVersion, type ReleaseInfo } from "./appVersion";
+import { parseCall, type ChatCall } from "./calls";
 import { startOfToday } from "./chatFormat";
 import { SUGGEST_WAIT_MS } from "./suggest";
 import { IDEAS_WAIT_MS, type IdeasAsk, type TemplateIdea } from "./templateIdeas";
@@ -27,7 +28,7 @@ export type ChatContact = {
 /** A photo, video, voice note or file the customer sent. url is a path on this server (empty when it could not be saved). */
 export type ChatMedia = { id: string; kind: "image" | "video" | "audio" | "document"; mime: string; name: string | null; size: number; note?: "too_large" | "failed"; url: string };
 export type ChatMessage = { id: string; role: string; body: string; status: string; source: string; createdAt: string; cards: unknown[]; error?: string; media?: ChatMedia };
-export type ChatResult = { ok: true; contact: ChatContact; messages: ChatMessage[] } | Failure | { ok: false; reason: "not_found" };
+export type ChatResult = { ok: true; contact: ChatContact; messages: ChatMessage[]; calls: ChatCall[] } | Failure | { ok: false; reason: "not_found" };
 
 /** What the store and the assistant know about one customer: their interests and needs, their cart, and their Shopify orders. */
 export type ShopperOrder = { number: string; placed: string; fulfillment: string; payment: string; cancelled: boolean; items: string[]; total: string; tracking: string };
@@ -597,7 +598,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.status === 404) return { ok: false, reason: "not_found" };
       const contact = raw.status === 200 && raw.body?.ok === true ? parseContact(raw.body.contact) : null;
       if (!contact || !Array.isArray(raw.body?.messages)) return SERVER;
-      return { ok: true, contact, messages: rows(raw.body.messages, parseMessage) };
+      return { ok: true, contact, messages: rows(raw.body.messages, parseMessage), calls: rows(raw.body.calls, parseCall) }; // a server from before calls sends none
     },
     async shopper(token, waId) {
       const raw = await request(`/api/m/chats/${encodeURIComponent(waId)}/profile`, "GET", undefined, token);

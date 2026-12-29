@@ -25,7 +25,7 @@ const SPACE = ["0", "025", "050", "100", "150", "200", "300", "400", "500", "600
 const RADIUS = ["050", "100", "150", "200", "300", "400", "500", "full"];
 const TEXT = ["heading-lg", "heading-md", "heading-sm", "heading-xs", "body-lg", "body-md", "body-sm", "body-xs"];
 const ICONS = [
-  "Home", "HomeFilled", "Chat", "Order", "OrderFilled", "Phone", "Connect", "MenuHorizontal", "Automation", "Magic", "Star", "StarFilled", "Play", "LanguageTranslate",
+  "Home", "HomeFilled", "Chat", "Order", "OrderFilled", "Phone", "PhoneIn", "PhoneOut", "Connect", "MenuHorizontal", "Automation", "Magic", "Star", "StarFilled", "Play", "LanguageTranslate",
   "Search", "Filter", "Image", "Clipboard", "Send", "Note", "Pin", "PinFilled", "Archive", "Check", "CheckCircle", "AlertCircle", "AlertDiamond", "AlertTriangle", "Info",
   "ChevronRight", "ChevronLeft", "ChevronDown", "ChevronUp", "X", "XCircle", "Clock", "Person", "Lock", "LockFilled", "Notification", "NotificationFilled",
   "Exit", "Delete", "Edit", "Refresh", "Settings", "Wifi", "Disabled", "Reset", "ArrowLeft", "Flag", "Calendar", "Cart", "Store", "Email", "Undo", "Hide", "Plus", "Minus", "Delivery", "Package", "Link", "Mobile", "Import",

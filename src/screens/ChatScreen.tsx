@@ -19,6 +19,8 @@ import { TranslateButton, TranslatedBox } from "./TranslateParts";
 import { canTranslate } from "../translate";
 import { chatNeedsTranslation, type TranslationState } from "../translationState";
 import { useTranslations } from "../useTranslations";
+import { newestFirst, type ChatCall, type ChatItem } from "../calls";
+import { CallBubble } from "./CallBubble";
 import { useSuggest } from "../useSuggest";
 import { useCopiedPicture } from "../useCopiedPicture";
 import { UNREADABLE, base64Of, markOf, pictureProblem } from "../copiedPicture";
@@ -30,7 +32,7 @@ import { pageKey, recall, remember } from "../screenCache";
 
 type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
-type OpenChat = { contact: ChatContact; messages: ChatMessage[]; stale?: boolean };
+type OpenChat = { contact: ChatContact; messages: ChatMessage[]; calls: ChatCall[]; stale?: boolean };
 const LAST_CHAT = "Could not refresh. New messages may be missing.";
 type Sheet = "none" | "menu" | "details";
 
@@ -51,6 +53,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const lastSeen = useRef(recall<OpenChat>(pageKey("chat", waId))); // what this chat showed last time: there at once, while it refreshes
   const [contact, setContact] = useState<ChatContact | null>(lastSeen.current?.contact ?? null);
   const [messages, setMessages] = useState<ChatMessage[]>(lastSeen.current?.messages ?? []);
+  const [calls, setCalls] = useState<ChatCall[]>(lastSeen.current?.calls ?? []);
   const [load, setLoad] = useState<Load>(lastSeen.current ? "ready" : "loading");
   const [drafts, setDrafts] = useState({ reply: "", note: "" }); // a note typed in the wrong tab cannot be sent to the customer
   const [composerMode, setComposerMode] = useState<ComposerMode>("reply");
@@ -68,13 +71,13 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   const busyNow = useRef(false); // set at once, so a second tap in the same moment cannot start a second action
   const markedFor = useRef<string | null>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
-  const list = useRef<FlatList<ChatMessage>>(null);
+  const list = useRef<FlatList<ChatItem<ChatMessage>>>(null);
   const said = useMemo(() => messages.map((m) => ({ id: m.id, text: wordsOf(m) })), [messages]);
   const translations = useTranslations(api, session.token, said, onSignedOut, setNotice); // English versions of messages: kept only while this chat is open
   const foreign = useMemo(() => chatNeedsTranslation(said), [said]);
   const copiedPicture = useCopiedPicture(load === "ready" && contact !== null && !contact.blocked);
   const suggestion = useSuggest(api, session.token, waId, onSignedOut); // the sparkle: an AI-drafted reply, kept only until you use or close it
-  const thread = useMemo(() => [...messages].reverse(), [messages]); // newest first: the list is upside down, so the chat opens on the newest message
+  const thread = useMemo(() => newestFirst(messages, calls), [messages, calls]); // newest first: the list is upside down, so the chat opens on the newest message
   const draft = drafts[composerMode];
   const draftsNow = useRef(drafts); // for work that ends later, such as getting photos ready
   draftsNow.current = drafts;
@@ -86,11 +89,11 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
     const result = await api.chat(session.token, waId);
     if (mine !== latest.current) return;
     if (result.ok) {
-      const { contact: who, messages: said } = result;
+      const { contact: who, messages: said, calls: rang } = result;
       if (lastSeen.current?.stale) setNotice(null);
-      lastSeen.current = { contact: who, messages: said };
+      lastSeen.current = { contact: who, messages: said, calls: rang };
       remember<OpenChat>(pageKey("chat", waId), lastSeen.current);
-      setContact(who); setMessages(said); setLoad("ready");
+      setContact(who); setMessages(said); setCalls(rang); setLoad("ready");
       return;
     }
     if (result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
@@ -230,19 +233,19 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
         </View>
       ) : null}
 
-      {load === "ready" && messages.length === 0 ? <Text tone="subdued" style={[styles.stateText, styles.empty]}>No messages yet.</Text> : null}
-      {load === "ready" && messages.length > 0 ? (
+      {load === "ready" && thread.length === 0 ? <Text tone="subdued" style={[styles.stateText, styles.empty]}>No messages yet.</Text> : null}
+      {load === "ready" && thread.length > 0 ? (
         <FlatList
           ref={list}
           inverted // offset 0 is the newest message, so opening a chat lands on it, and a new message appears at the bottom
           data={thread}
-          keyExtractor={(m) => m.id}
-          renderItem={({ item }) => (
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => ("call" in item ? <CallBubble call={item.call} /> : (
             <Bubble
-              message={item} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.id })} mediaUrl={api.mediaUrl}
-              translation={translations.states[item.id]} onTranslate={translations.toggle}
+              message={item.message} canResend={!busy && !contact?.blocked} onResend={() => void run({ type: "resend", messageId: item.message.id })} mediaUrl={api.mediaUrl}
+              translation={translations.states[item.message.id]} onTranslate={translations.toggle}
             />
-          )}
+          ))}
           contentContainerStyle={styles.thread}
           keyboardShouldPersistTaps="handled"
         />
