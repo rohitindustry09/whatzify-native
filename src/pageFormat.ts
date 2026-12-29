@@ -1,3 +1,4 @@
+import { deviceWords } from "./desktop";
 import type { AutoState, OrderActionResult } from "./api";
 
 /** Words for the Home, WhatsApp and Orders screens, kept apart from the screens so they can be tested. */
@@ -36,7 +37,7 @@ export function orderSendNotice(result: OrderActionResult): string {
   switch (result.reason) {
     case "rate_limited": return "Too many messages at once. Wait a minute and try again.";
     case "network": return "Could not confirm that. Check your internet connection and look at the order before sending again.";
-    case "unauthorized": return "This phone was signed out. Link it again with a new code.";
+    case "unauthorized": return deviceWords("This phone was signed out. Link it again with a new code.");
     default: return "The server had a problem. Please try again in a moment.";
   }
 }
@@ -62,7 +63,7 @@ export function saveNotice(result: { ok: true; message: string } | { ok: false; 
   switch (result.reason) {
     case "rate_limited": return "Too many changes at once. Wait a minute and try again.";
     case "network": return "Cannot reach the server. Check your internet connection and try again.";
-    case "unauthorized": return "This phone was signed out. Link it again with a new code.";
+    case "unauthorized": return deviceWords("This phone was signed out. Link it again with a new code.");
     default: return "The server had a problem. Please try again in a moment.";
   }
 }
@@ -116,7 +117,7 @@ export function playgroundNotice(result: { ok: false; reason: string }): string 
     case "refused": return "Type a message first.";
     case "rate_limited": return "Too many messages at once. Wait a minute and try again.";
     case "network": return "The assistant took too long, or the connection dropped. The chat shows what was saved.";
-    case "unauthorized": return "This phone was signed out. Link it again with a new code.";
+    case "unauthorized": return deviceWords("This phone was signed out. Link it again with a new code.");
     default: return "The server had a problem. Please try again in a moment.";
   }
 }

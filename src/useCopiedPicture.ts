@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { markOf } from "./copiedPicture";
+import { desktop } from "./desktop";
 
 /** `uri` is null while the picture has not been read yet (iPhone: it is only read when you tap, because iOS asks you every time). */
 export type Copied = { uri: string | null };
@@ -19,6 +20,11 @@ async function read(): Promise<string | null> {
 
 /** Tells when something new is copied while the app is open. Without that signal (a browser) the picture is still looked at on opening the chat. */
 function onCopy(changed: () => void): () => void {
+  if (desktop) { // coming back from the program you copied it in, or pressing Ctrl+V
+    window.addEventListener("focus", changed);
+    window.addEventListener("paste", changed);
+    return () => { window.removeEventListener("focus", changed); window.removeEventListener("paste", changed); };
+  }
   try {
     const subscription = Clipboard.addClipboardListener(changed);
     return () => Clipboard.removeClipboardListener(subscription);

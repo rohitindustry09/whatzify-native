@@ -2,6 +2,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from "react-na
 import { Text } from "./Text";
 import { color, space } from "./tokens";
 
+/** In a browser window the knob would turn teal when it is on. A phone does not know this setting and ignores it. */
+const KNOB_ON = { activeThumbColor: color.bgSurface } as object;
+
 type Props = {
   title: string;
   hint: string;
@@ -25,7 +28,7 @@ export function SwitchRow({ title, hint, value, disabled = false, busy = false, 
       </View>
       {busy ? <ActivityIndicator color={color.icon} /> : (
         <View pointerEvents="none">
-          <Switch value={value} disabled={disabled} trackColor={{ false: color.iconSecondary, true: color.bgFillBrand }} thumbColor={color.bgSurface} ios_backgroundColor={color.iconSecondary} />
+          <Switch value={value} disabled={disabled} trackColor={{ false: color.iconSecondary, true: color.bgFillBrand }} thumbColor={color.bgSurface} {...KNOB_ON} ios_backgroundColor={color.iconSecondary} />
         </View>
       )}
     </Pressable>

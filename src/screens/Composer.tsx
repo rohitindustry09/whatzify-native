@@ -1,6 +1,7 @@
 import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, FONT_FAMILY, Icon, Text, color, radius, space, typeScale, TOUCH } from "../ui";
 import { MAX_REPLY_CHARS } from "../chatActions";
+import { desktop } from "../desktop";
 import { SuggestTray, type Suggestion } from "./SuggestTray";
 
 export type ComposerMode = "reply" | "note";
@@ -24,6 +25,13 @@ type Props = {
 };
 
 const LIMIT_WARNING_SHARE = 0.9;
+
+type KeyPress = { nativeEvent: { key: string }; preventDefault: () => void };
+/** On a computer Enter sends and Shift+Enter starts a new line. Enter that only picks a word (Hindi and other typing helpers) does neither. */
+const enterSends = (event: KeyPress): boolean => {
+  const keys = event.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
+  return keys.key === "Enter" && keys.shiftKey !== true && keys.isComposing !== true;
+};
 
 /** The box at the bottom of a chat: write a reply to the customer. A private note (only you and your team see it) is chosen from the chat's ⋯ menu, and the box says so while it is on. */
 export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy, notice, aiWillPause, copied, photos, suggest }: Props) {
@@ -63,6 +71,7 @@ export function Composer({ draft, onDraft, mode, onMode, onSend, sendable, busy,
               value={draft}
               onChangeText={onDraft}
               multiline
+              onKeyPress={desktop ? (event) => { if (!enterSends(event)) return; event.preventDefault(); if (sendable) onSend(); } : undefined}
               placeholder={reply ? "Write a reply" : "Write a private note"}
               placeholderTextColor={color.textSecondary}
               accessibilityLabel={reply ? "Reply to the customer" : "Private note"}

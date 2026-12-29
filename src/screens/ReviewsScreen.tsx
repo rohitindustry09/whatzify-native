@@ -16,7 +16,7 @@ const TABS: readonly TabItem[] = [{ key: "delivered", label: "Delivered" }, { ke
 const PERIODS: (number | null)[] = [7, 30, 90, null];
 const PERIOD_PILLS: readonly PillItem[] = PERIODS.map((p) => ({ key: String(p), label: p === null ? "All" : `${p} days` }));
 type Item = { t: "row"; key: string; v: ReviewRowData } | { t: "left"; key: string; v: ReviewLeftOut } | { t: "up"; key: string; v: ReviewUpcoming } | { t: "batch"; key: string; v: ReviewBatch };
-type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; onBack?: () => void; onSignedOut: (notice: string) => void };
 
 /** Delivered orders and whether each was asked for a review, what is coming up, and what was sent. Sending requests stays in Shopify admin. */
 export function ReviewsScreen({ api, session, onBack, onSignedOut }: Props) {

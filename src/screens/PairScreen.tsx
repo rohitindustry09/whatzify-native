@@ -3,6 +3,7 @@ import { Platform, ScrollView, StyleSheet, TextInput, View } from "react-native"
 import { KeyboardLift } from "../KeyboardLift";
 import type { Api } from "../api";
 import { formatCode, isCompleteCode } from "../code";
+import { desktop, deviceWords } from "../desktop";
 import { pairMessage } from "../messages";
 import type { Session } from "../session";
 import { mono } from "../theme";
@@ -10,8 +11,8 @@ import { Banner, Button, Icon, Text, TextField, color, radius, space, TOUCH } fr
 
 type Props = { api: Api; notice?: string; onPaired: (session: Session) => void | Promise<void> };
 
-const DEFAULT_PHONE_NAME = Platform.OS === "ios" ? "iPhone" : "Android phone";
-const SAVE_FAILED = "The phone linked, but could not save its sign-in. Make a new code and try again.";
+const DEFAULT_PHONE_NAME = desktop ? (desktop.platform === "darwin" ? "Mac" : "Windows computer") : Platform.OS === "ios" ? "iPhone" : "Android phone";
+const SAVE_FAILED = deviceWords("The phone linked, but could not save its sign-in. Make a new code and try again.");
 const STEPS = ["In Shopify admin, open Whatzify, then Mobile app.", "Choose Show a pairing code.", "Type the code here. It works once, for 5 minutes."];
 
 export function PairScreen({ api, notice, onPaired }: Props) {
@@ -44,12 +45,12 @@ export function PairScreen({ api, notice, onPaired }: Props) {
 
   return (
     <KeyboardLift style={styles.fill}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, desktop && styles.narrow]} keyboardShouldPersistTaps="handled">
         <View style={styles.brandRow}>
           <View style={styles.mark}><Icon name="chat" size={22} tint={color.textBrandOnBgFill} /></View>
           <Text variant="headingLg" weight="bold">Whatzify</Text>
         </View>
-        <Text variant="headingLg" style={styles.title}>Link this phone to your store</Text>
+        <Text variant="headingLg" style={styles.title}>{deviceWords("Link this phone to your store")}</Text>
 
         {notice ? <Banner tone="warning">{notice}</Banner> : null}
 
@@ -79,17 +80,18 @@ export function PairScreen({ api, notice, onPaired }: Props) {
           />
         </View>
 
-        <TextField label="Name for this phone" value={phoneName} onChangeText={setPhoneName} maxLength={40} autoCorrect={false} />
+        <TextField label={deviceWords("Name for this phone")} value={phoneName} onChangeText={setPhoneName} maxLength={40} autoCorrect={false} />
 
         {error ? <Banner tone="critical">{error}</Banner> : null}
 
-        <Button variant="primary" fullWidth loading={busy} disabled={!ready} onPress={submit} accessibilityLabel="Link this phone">Link this phone</Button>
+        <Button variant="primary" fullWidth loading={busy} disabled={!ready} onPress={submit} accessibilityLabel={deviceWords("Link this phone")}>{deviceWords("Link this phone")}</Button>
       </ScrollView>
     </KeyboardLift>
   );
 }
 
 const styles = StyleSheet.create({
+  narrow: { width: "100%", maxWidth: 480, alignSelf: "center" }, // on a computer the form does not stretch across the window
   fill: { flex: 1, backgroundColor: color.bg },
   content: { padding: space.s500, gap: space.s400, flexGrow: 1, justifyContent: "center" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: space.s200 },

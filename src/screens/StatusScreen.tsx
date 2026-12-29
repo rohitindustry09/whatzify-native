@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { Banner, Button, Card, CardTitle, SwitchRow, Text, color, space, dialog } from "../ui";
 import type { Api } from "../api";
+import { createDesktopAlerts, desktop, deviceWords } from "../desktop";
 import { useLock } from "../LockGate";
 import { installedVersion } from "../useAppUpdate";
 import { enablePush, pushNotice } from "../push";
@@ -19,8 +20,10 @@ type Props = {
   /** Sign out here. Resolves true when the server confirmed it too. */
   onUnlink: () => Promise<boolean>;
   /** Back to the More page. */
-  onBack: () => void;
+  onBack?: () => void;
 };
+
+const computerAlerts = desktop ? createDesktopAlerts(desktop.storage) : null; // a computer looks for customers itself, so it needs no push address
 
 type Check = { state: "checking" } | { state: "ok"; shop: string; deviceName: string } | { state: "offline" } | { state: "problem" };
 
@@ -35,6 +38,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
+    if (computerAlerts) { void computerAlerts.isOn().then((on) => { if (mounted.current) setPushOn(on); }, () => undefined); return; }
     void api.push(session.token).then((result) => { if (mounted.current && result.ok) setPushOn(result.enabled); }); // a failed read leaves the switch unknown, not wrong
   }, [api, session.token]);
 
@@ -61,10 +65,10 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
     setLeaving(true);
     try {
       const confirmed = await onUnlink();
-      if (!confirmed) dialog("Unlinked on this phone", "The server could not be reached. In Shopify admin, open Whatzify, then Mobile app, and sign this phone out there too.");
+      if (!confirmed) dialog(deviceWords("Unlinked on this phone"), deviceWords("The server could not be reached. In Shopify admin, open Whatzify, then Mobile app, and sign this phone out there too."));
     } catch {
       setLeaving(false);
-      dialog("Could not unlink", "This phone could not remove its sign-in. Please try again.");
+      dialog("Could not unlink", deviceWords("This phone could not remove its sign-in. Please try again."));
     }
   };
 
@@ -89,6 +93,11 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
     setPushBusy(true);
     setPushNote(null);
     try {
+      if (computerAlerts) {
+        await computerAlerts.set(!pushOn);
+        if (mounted.current) setPushOn(!pushOn);
+        return;
+      }
       if (pushOn) {
         const off = await api.pushSet(session.token, null);
         if (mounted.current) { if (off.ok) setPushOn(false); else setPushNote("Could not turn notifications off. Please try again."); }
@@ -99,26 +108,28 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
       if (result === "on") setPushOn(true);
       else if (result === "unauthorized") onSignedOut(pushNotice(result) ?? "");
       else setPushNote(pushNotice(result));
+    } catch {
+      if (mounted.current) setPushNote("Could not change this. Please try again.");
     } finally {
       if (mounted.current) setPushBusy(false);
     }
   };
 
   const unlink = () =>
-    dialog("Unlink this phone?", "You will need a new code from Shopify admin to link it again.", [
+    dialog(deviceWords("Unlink this phone?"), "You will need a new code from Shopify admin to link it again.", [
       { text: "Cancel", style: "cancel" },
       { text: "Unlink", style: "destructive", onPress: () => void startUnlink() },
     ]);
 
   const banner =
     check.state === "ok" ? { tone: "success" as const, text: "Connected" }
-    : check.state === "offline" ? { tone: "warning" as const, text: "Cannot reach the server. This phone is still linked." }
-    : check.state === "problem" ? { tone: "warning" as const, text: "The server had a problem. This phone is still linked." }
+    : check.state === "offline" ? { tone: "warning" as const, text: deviceWords("Cannot reach the server. This phone is still linked.") }
+    : check.state === "problem" ? { tone: "warning" as const, text: deviceWords("The server had a problem. This phone is still linked.") }
     : null;
 
   return (
     <View style={styles.fill}>
-      <Header title="This phone" subtitle="Connection, app lock and notifications" onBack={onBack} />
+      <Header title={deviceWords("This phone")} subtitle={desktop ? "Connection and notifications" : "Connection, app lock and notifications"} onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.body, dockPad]}>
         <Card>
           <CardTitle>Linked to</CardTitle>
@@ -132,7 +143,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
               <Text variant="bodyMd" weight="medium">{installedVersion()}</Text>
             </View>
             <View>
-              <Text variant="bodySm" tone="subdued">This phone</Text>
+              <Text variant="bodySm" tone="subdued">{deviceWords("This phone")}</Text>
               <Text variant="bodyMd" weight="medium">{check.state === "ok" ? check.deviceName : session.deviceName}</Text>
             </View>
           </View>
@@ -144,6 +155,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
         </Card>
 
         <Card padded={false}>
+          {desktop ? null : (<>
           <SwitchRow
             title="App lock"
             hint={lock.enabled ? "On. Whatzify asks for your fingerprint, face or PIN when you open it." : "Off. Turn on to ask for your fingerprint, face or PIN when you open Whatzify."}
@@ -152,6 +164,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
             onToggle={() => void toggleLock()}
           />
           <View style={styles.rule} />
+          </>)}
           <SwitchRow
             title="Notifications"
             hint={pushOn ? "On. You are told when a customer needs a person. The alert never shows the customer's name or message." : "Off. Turn on to be told when a customer needs a person."}
@@ -165,7 +178,7 @@ export function StatusScreen({ session, api, onSignedOut, onUnlink, onBack }: Pr
 
         <Text variant="bodySm" tone="subdued" style={styles.note}>Your chats, orders and WhatsApp status update here within a few seconds of changing in Shopify. All eight pages are here.</Text>
 
-        <Button variant="secondary" tone="critical" fullWidth onPress={unlink} disabled={leaving}>{leaving ? "Unlinking" : "Unlink this phone"}</Button>
+        <Button variant="secondary" tone="critical" fullWidth onPress={unlink} disabled={leaving}>{leaving ? "Unlinking" : deviceWords("Unlink this phone")}</Button>
       </ScrollView>
     </View>
   );

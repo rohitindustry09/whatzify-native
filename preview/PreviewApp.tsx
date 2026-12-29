@@ -5,6 +5,7 @@ import type { Api } from "../src/api";
 import { LinkedApp } from "../src/LinkedApp";
 import { DialogHost } from "../src/ui/Dialog";
 import { apkIo } from "../src/apkIo";
+import { desktop } from "../src/desktop";
 import { fakeApkIo } from "./fakeApkIo";
 import { fakePhotoCache } from "./fakePhotoCache";
 import { photoCache } from "../src/photoCache";
@@ -93,6 +94,10 @@ export default function PreviewApp() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  if (desktop) { // the desktop program with sample data: the whole window, without the strip of screens
+    return <SafeAreaProvider><View style={styles.desktop}>{fontsReady ? <>{screens[fromHash() === "pair" ? "pair" : "app"]!.render()}<DialogHost /></> : null}</View></SafeAreaProvider>;
+  }
+
   const current = screens[name] ?? screens.home!;
   return (
     <SafeAreaProvider>
@@ -119,6 +124,7 @@ export default function PreviewApp() {
 }
 
 const styles = StyleSheet.create({
+  desktop: { flex: 1, backgroundColor: "#F1F1F1" },
   page: { flex: 1, backgroundColor: "#CFCFCF" },
   strip: { flexGrow: 0, backgroundColor: "#222" },
   stripRow: { gap: 4, padding: 4 },

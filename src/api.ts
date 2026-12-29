@@ -2,6 +2,7 @@
  * The phone's calls to the Whatzify server. Every call returns a result and never throws, so a screen can always show
  * something sensible. The device token goes in the Authorization header only, never in an address.
  */
+import { DESKTOP_ORIGIN } from "./desktop";
 import { isPlainVersion, type ReleaseInfo } from "./appVersion";
 import { parseCall, type ChatCall } from "./calls";
 import { startOfToday } from "./chatFormat";
@@ -225,6 +226,7 @@ const PRIVATE_HOST = /^(localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\
 const isDevelopmentBuild = () => (globalThis as { __DEV__?: boolean }).__DEV__ !== false;
 
 export function assertSafeBaseUrl(raw: string): string {
+  if (raw === DESKTOP_ORIGIN) return raw; // the desktop program passes these requests on to the server over https
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("The server address is not a valid web address."); }
   const secure = url.protocol === "https:";

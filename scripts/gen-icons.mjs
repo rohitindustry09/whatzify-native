@@ -82,3 +82,18 @@ await write("notification-icon.png", await place(await glyph(mask, WHITE, 84), 9
 
 await write("splash-icon.png", await place(await glyph(mask, INK, 560), 640));
 await write("favicon.png", await place(await glyph(mask, INK, 40), 48, { ...WHITE, alpha: 1 }));
+
+// The Windows and Mac program (desktop/). The builder makes the .ico and .icns from icon.png; tray.png sits beside the clock on Windows.
+const DESKTOP = resolve(root, "desktop/icons");
+await mkdir(DESKTOP, { recursive: true });
+/** A white square with round corners, the way program icons look on a computer; `inset` leaves the room a Mac expects around it. */
+async function tile(size, inset, art) {
+  const side = size - inset * 2;
+  const card = Buffer.from(`<svg width="${size}" height="${size}"><rect x="${inset}" y="${inset}" width="${side}" height="${side}" rx="${Math.round(side * 0.22)}" fill="#fff"/></svg>`);
+  return sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: card }, { input: await glyph(mask, INK, Math.round(side * art)), gravity: "centre" }]).png().toBuffer();
+}
+for (const [name, buffer] of [["icon.png", await tile(1024, 88, 0.76)], ["tray.png", await tile(64, 0, 0.84)]]) {
+  await sharp(buffer).toFile(resolve(DESKTOP, name));
+  console.log("wrote desktop", name);
+}

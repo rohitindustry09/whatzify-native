@@ -30,7 +30,7 @@ import { PictureSheet } from "./PictureSheet";
 import { canSuggest } from "../suggest";
 import { pageKey, recall, remember } from "../screenCache";
 
-type Props = { api: Api; session: Session; waId: string; knownName?: string; onBack: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; waId: string; knownName?: string; /** none beside the list on a computer: there is nothing to go back to */ onBack?: () => void; onSignedOut: (notice: string) => void };
 type Load = "loading" | "ready" | "offline" | "problem" | "missing";
 type OpenChat = { contact: ChatContact; messages: ChatMessage[]; calls: ChatCall[]; stale?: boolean };
 const LAST_CHAT = "Could not refresh. New messages may be missing.";
@@ -190,7 +190,7 @@ export function ChatScreen({ api, session, waId, knownName, onBack, onSignedOut 
   return (
     <KeyboardLift style={styles.fill}>
       <View style={styles.header}>
-        <IconButton name="arrowLeft" label="Back to chats" onPress={onBack} filled />
+        {onBack ? <IconButton name="arrowLeft" label="Back to chats" onPress={onBack} filled /> : null}
         <Pressable
           onPress={() => setProfileOpen(true)} disabled={!contact && !knownName} accessibilityRole="button" accessibilityLabel={`Open ${title}'s profile, orders and cart`}
           style={({ pressed }) => [styles.who, pressed && styles.whoPressed]}

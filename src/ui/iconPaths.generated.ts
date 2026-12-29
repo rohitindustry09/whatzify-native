@@ -376,6 +376,12 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
       "evenodd": true
     }
   ],
+  "desktop": [
+    {
+      "d": "M3.5 6.25a2.75 2.75 0 0 1 2.75-2.75h7.5a2.75 2.75 0 0 1 2.75 2.75v4.5a2.75 2.75 0 0 1-2.75 2.75h-1.25v1.5h.75a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1 0-1.5h.75v-1.5h-1.25a2.75 2.75 0 0 1-2.75-2.75v-4.5Zm5.5 7.25h2v1.5h-2v-1.5Zm-2.75-8.5c-.69 0-1.25.56-1.25 1.25v3.25h10v-3.25c0-.69-.56-1.25-1.25-1.25h-7.5Zm8.725 6c-.116.57-.62 1-1.225 1h-7.5a1.25 1.25 0 0 1-1.225-1h9.95Z",
+      "evenodd": true
+    }
+  ],
   "exit": [
     {
       "d": "M9.75 3c-1.243 0-2.25 1.007-2.25 2.25 0 .414.336.75.75.75s.75-.336.75-.75.336-.75.75-.75h3.5c.69 0 1.25.56 1.25 1.25v8.5c0 .69-.56 1.25-1.25 1.25h-3.5c-.414 0-.75-.336-.75-.75s-.336-.75-.75-.75-.75.336-.75.75c0 1.243 1.007 2.25 2.25 2.25h3.5c1.519 0 2.75-1.231 2.75-2.75v-8.5c0-1.519-1.231-2.75-2.75-2.75h-3.5Z",
@@ -580,4 +586,4 @@ export const ICON_PATHS: Record<string, readonly IconPath[]> = {
   ]
 };
 
-export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "phoneIn" | "phoneOut" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "clipboard" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";
+export type IconName = "home" | "homeFilled" | "chat" | "order" | "orderFilled" | "phone" | "phoneIn" | "phoneOut" | "connect" | "menuHorizontal" | "automation" | "magic" | "star" | "starFilled" | "play" | "languageTranslate" | "search" | "filter" | "image" | "clipboard" | "send" | "note" | "pin" | "pinFilled" | "archive" | "check" | "checkCircle" | "alertCircle" | "alertDiamond" | "alertTriangle" | "info" | "chevronRight" | "chevronLeft" | "chevronDown" | "chevronUp" | "x" | "xCircle" | "clock" | "person" | "lock" | "lockFilled" | "notification" | "notificationFilled" | "desktop" | "exit" | "delete" | "edit" | "refresh" | "settings" | "wifi" | "disabled" | "reset" | "arrowLeft" | "flag" | "calendar" | "cart" | "store" | "email" | "undo" | "hide" | "plus" | "minus" | "delivery" | "package" | "link" | "mobile" | "import";

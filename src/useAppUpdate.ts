@@ -6,6 +6,7 @@ import type { Api } from "./api";
 import { apkIo } from "./apkIo";
 import { downloadAndInstall, installDownloaded } from "./apkUpdate";
 import { dismissKey, isBusy, pickUpdate, stepFor, type UpdateOffer, type UpdateStep } from "./appVersion";
+import { desktop } from "./desktop";
 import { announceChange, liveMemory, memoryFor, subscribeUpdate } from "./updateMemory";
 
 const MIN_GAP_MS = 30_000; // coming forward again right away must not ask the server twice
@@ -26,6 +27,7 @@ export function useAppUpdate(api: Api, token: string): { offer: UpdateOffer | nu
   const memory = memoryFor(token);
 
   const check = useCallback(async (force: boolean) => {
+    if (desktop) return; // the server only announces phone builds
     const mine = memoryFor(token);
     if (!force && Date.now() - mine.lastCheck < MIN_GAP_MS) return;
     mine.lastCheck = Date.now();

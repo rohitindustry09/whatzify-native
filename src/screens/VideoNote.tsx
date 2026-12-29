@@ -44,6 +44,9 @@ function Viewer({ media, url, onClose }: Props & { onClose: () => void }) {
   const id = media.id;
   const stop = useCallback(() => player.pause(), [player]);
 
+  // On a computer the first play() comes before the picture is on the screen and is lost, so it is asked again here. A phone is already playing.
+  useEffect(() => { player.play(); }, [player]);
+
   // Starting a video stops a voice note that was playing, and the other way round.
   useEffect(() => {
     voices.claim(id, stop);

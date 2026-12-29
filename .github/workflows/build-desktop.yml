@@ -1,0 +1,95 @@
+# Builds the Whatzify program for Windows (.exe) and Mac (.dmg) on GitHub's computers. A Mac file can only be made on a Mac.
+#
+# Start it by hand: GitHub > this repo > Actions > "Build desktop apps" > Run workflow. It never runs on its own.
+# It needs no secrets. When it is done, both installers are on this repo's private Releases page.
+#
+# A Mac minute uses about ten times as much of the free monthly allowance as a Linux one, so choose only "windows" when that is all you need.
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "Which installers to make"
+        type: choice
+        options: [both, windows, mac]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-desktop
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false # a problem on one of them still leaves you the other
+      matrix:
+        os: ${{ fromJSON(inputs.which == 'windows' && '["windows-latest"]' || inputs.which == 'mac' && '["macos-latest"]' || '["windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Install the packages
+        run: npm ci && npm ci --prefix desktop
+
+      - name: Test the desktop program's own code
+        run: npm run test:desktop
+
+      - name: Make the installer
+        run: npm run build:desktop
+
+      # Starts the finished program out of sight and checks that its first page really draws. A file that cannot start is never handed out.
+      - name: Check that the program starts
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            APP="desktop/release/mac-universal/Whatzify.app"
+            codesign --verify --deep --strict "$APP"
+            "$APP/Contents/MacOS/Whatzify" --self-test
+          else
+            desktop/release/win-unpacked/Whatzify.exe --self-test | cat
+            exit "${PIPESTATUS[0]}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whatzify-${{ runner.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # saves the installers as a release in this private repo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Save the installers as a private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./app.json').expo.version")"
+          gh release create "desktop-v${VERSION}-run${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" installers/* --latest=false --target "$GITHUB_SHA" \
+            --title "Whatzify ${VERSION} for Windows and Mac" \
+            --notes "Windows: open the .exe. If Windows warns, choose More info, then Run anyway. Mac: open the .dmg and drag Whatzify into Applications. The first time, a Mac asks you to allow it under System Settings, Privacy & Security, Open Anyway."

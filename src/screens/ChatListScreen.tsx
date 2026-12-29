@@ -24,11 +24,13 @@ const AVATAR_SIZE = 44;
 export type ListView = { filter: string; typed: string };
 type Props = {
   api: Api; session: Session; view: ListView; onViewChange: (view: ListView) => void;
-  onOpen: (waId: string, name: string) => void; onPhone: () => void; onSignedOut: (notice: string) => void;
+  /** The chat that is open beside the list on a computer. */
+  selected?: string;
+  onOpen: (waId: string, name: string) => void; /** none on a computer, where that page has its own place at the left */ onPhone?: () => void; onSignedOut: (notice: string) => void;
 };
 type Load = "loading" | "ready" | "offline" | "problem";
 
-export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPhone, onSignedOut }: Props) {
+export function ChatListScreen({ api, session, view, onViewChange, selected, onOpen, onPhone, onSignedOut }: Props) {
   const { filter, typed } = view;
   const [query, setQuery] = useState(typed.trim());
   const [data, setData] = useState<ChatListData | null>(() => recall<ChatListData>(pageKey("chats", filter, typed.trim())));
@@ -74,7 +76,7 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
 
   return (
     <View style={styles.fill}>
-      <Header title="Chats" subtitle={subtitle} right={<IconButton name="settings" label="This phone and store settings" onPress={onPhone} large />} />
+      <Header title="Chats" subtitle={subtitle} right={onPhone ? <IconButton name="settings" label="This phone and store settings" onPress={onPhone} large /> : undefined} />
       <View style={styles.search}>
         <SearchField value={typed} onChangeText={setTyped} placeholder="Search name, number or message" autoCorrect={false} autoCapitalize="none" returnKeyType="search" accessibilityLabel="Search chats" />
       </View>
@@ -96,8 +98,9 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
           style={[styles.list, scroll.covered && styles.covered]}
           initialNumToRender={scroll.covered ? data.chats.length : undefined} // coming back: every row is drawn at once, so the list is tall enough to jump to where you were
           data={data.chats}
+          extraData={selected}
           keyExtractor={(c) => c.waId}
-          renderItem={({ item }) => <ChatRow chat={item} onPress={() => onOpen(item.waId, item.name)} />}
+          renderItem={({ item }) => <ChatRow chat={item} open={item.waId === selected} onPress={() => onOpen(item.waId, item.name)} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchList(true); }} tintColor={color.icon} />}
           ListEmptyComponent={<Text tone="subdued" style={styles.empty}>{query ? "No chats match your search." : filter === "today" ? "No chats have come in today yet." : "No chats here yet."}</Text>}
           contentContainerStyle={[data.chats.length === 0 ? styles.fill : null, dockPad]}
@@ -108,7 +111,7 @@ export function ChatListScreen({ api, session, view, onViewChange, onOpen, onPho
   );
 }
 
-function ChatRow({ chat, onPress }: { chat: ChatSummary; onPress: () => void }) {
+function ChatRow({ chat, open, onPress }: { chat: ChatSummary; open: boolean; onPress: () => void }) {
   const needsYou = chat.aiMode !== "ai";
   const hasUnread = chat.unread > 0;
   return (
@@ -120,6 +123,7 @@ function ChatRow({ chat, onPress }: { chat: ChatSummary; onPress: () => void }) 
       subtitle={stripWhatsapp(chat.preview) || "No messages yet"}
       bottomRight={hasUnread ? <View style={styles.count}><Text variant="bodyXs" weight="semibold" tone="inverse">{chat.unread > 99 ? "99+" : String(chat.unread)}</Text></View> : undefined}
       footer={needsYou ? <View style={styles.mode}><Badge tone="attention">{modeLabel(chat.aiMode)}</Badge></View> : undefined}
+      selected={open}
       onPress={onPress}
       accessibilityLabel={`${chat.name}${hasUnread ? `, ${chat.unread} unread` : ""}${needsYou ? ", needs you" : ""}. ${stripWhatsapp(chat.preview)}`}
     />

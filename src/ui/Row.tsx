@@ -17,6 +17,8 @@ type Props = {
   bottomRight?: ReactNode;
   footer?: ReactNode;
   onPress?: () => void;
+  /** This row's page is the one shown beside the list. */
+  selected?: boolean;
   /** Shows a chevron at the right to say the row opens something. */
   chevron?: boolean;
   /** The hairline under the row. Turn it off for the last row of a card. */
@@ -25,7 +27,7 @@ type Props = {
 };
 
 /** A Polaris list row: an optional avatar or icon, a title and a quieter line under it, and things on the right. */
-export function Row({ leading, title, titleAdornment, topRight, subtitle, subtitleLines = 1, bottomRight, footer, onPress, chevron = false, divider = true, accessibilityLabel }: Props) {
+export function Row({ leading, title, titleAdornment, topRight, subtitle, subtitleLines = 1, bottomRight, footer, onPress, selected = false, chevron = false, divider = true, accessibilityLabel }: Props) {
   const content = (
     <>
       {leading}
@@ -49,15 +51,17 @@ export function Row({ leading, title, titleAdornment, topRight, subtitle, subtit
     </>
   );
   const edge = divider ? styles.divider : null;
+  const chosen = selected ? styles.selected : null;
   if (!onPress) return <View style={[styles.row, edge]}>{content}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [styles.row, edge, pressed && styles.pressed]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={selected ? { selected } : undefined} style={({ pressed }) => [styles.row, edge, chosen, pressed && styles.pressed]}>
       {content}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  selected: { backgroundColor: color.bgSurfaceSelected },
   row: { flexDirection: "row", alignItems: "center", gap: space.s300, paddingHorizontal: space.s400, paddingVertical: space.s300, backgroundColor: color.bgSurface },
   divider: { borderBottomColor: color.borderSecondary, borderBottomWidth: 1 },
   pressed: { backgroundColor: color.bgSurfaceHover },

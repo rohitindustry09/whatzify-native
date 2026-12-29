@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import { BackHandler, StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Notifications from "expo-notifications";
 import type { Api } from "./api";
+import { desktop, isWide } from "./desktop";
+import { sidewaysWheel } from "./sidewaysWheel";
 import { screenFromData } from "./push";
 import { requestUpdateCheck } from "./updateMemory";
 import { ChatListScreen, type ListView } from "./screens/ChatListScreen";
@@ -15,6 +17,8 @@ import { ReviewsScreen } from "./screens/ReviewsScreen";
 import { OrdersScreen } from "./screens/OrdersScreen";
 import { StatusScreen } from "./screens/StatusScreen";
 import { TabBar, type Tab } from "./screens/TabBar";
+import type { Place } from "./screens/SideNav";
+import { OnePage, SideBySide, WideLayout } from "./screens/WideLayout";
 import { UpdateBanner } from "./screens/UpdateBanner";
 import { WhatsappScreen } from "./screens/WhatsappScreen";
 import type { Session } from "./session";
@@ -41,6 +45,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   const [tab, setTab] = useState<Tab>("home");
   const [more, setMore] = useState<MoreTarget | null>(null); // a page opened from the More tab
   const [view, setView] = useState<View_>({ name: "tab" });
+  const wide = isWide(useWindowDimensions().width);
   const [listView, setListView] = useState<ListView>({ filter: "all", typed: "" }); // kept here so coming back from a chat finds the list as it was
 
   useEffect(() => { openCache(); return closeCache; }, []); // what pages last showed is kept only while this phone stays linked
@@ -83,22 +88,46 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
     return () => subscription.remove();
   }, [view.name, tab, more]);
 
+  useEffect(() => (desktop ? sidewaysWheel() : undefined), []);
+  useEffect(() => desktop?.onOpenChats(() => { setView({ name: "tab" }); setMore(null); setTab("chats"); }), []); // an alert on the computer was clicked
+
   const openChat = (waId: string, name?: string) => { setTab("chats"); setView({ name: "chat", waId, name_: name }); }; // back from it lands on the chat list
   const openChatHere = (waId: string, name?: string) => setView({ name: "chat", waId, name_: name }); // from Activity: the tab stays, so back lands on Activity and not on the chat list
-  const closeSub = () => setMore(null);
+  const closeSub = wide ? undefined : () => setMore(null); // on a computer every page has its place at the left, so there is no menu to go back to
+
+  const openChatId = view.name === "chat" ? view.waId : undefined;
+  const chat = view.name === "chat"
+    ? (onBack?: () => void) => <ChatScreen key={view.waId} api={api} session={session} waId={view.waId} knownName={view.name_} onBack={onBack} onSignedOut={onSignedOut} />
+    : null;
+  const leaveChat = () => setView({ name: "tab" });
 
   const page = (() => {
     if (tab === "home") return <HomeScreen api={api} session={session} onOpenChat={openChat} onOpenWhatsapp={() => setTab("whatsapp")} onSignedOut={onSignedOut} />;
-    if (tab === "chats") return <ChatListScreen api={api} session={session} view={listView} onViewChange={setListView} onOpen={openChat} onPhone={() => { setMore("phone"); setTab("more"); }} onSignedOut={onSignedOut} />;
+    if (tab === "chats") return <ChatListScreen api={api} session={session} view={listView} onViewChange={setListView} selected={wide ? openChatId : undefined} onOpen={openChat} onPhone={wide ? undefined : () => { setMore("phone"); setTab("more"); }} onSignedOut={onSignedOut} />;
     if (tab === "orders") return <OrdersScreen api={api} session={session} onSignedOut={onSignedOut} />;
     if (tab === "whatsapp") return <WhatsappScreen api={api} session={session} onSignedOut={onSignedOut} />;
-    if (more === null) return <MoreScreen shop={session.shop} onOpen={setMore} />;
+    if (more === null && !wide) return <MoreScreen shop={session.shop} onOpen={setMore} />;
     if (more === "assistant") return <AssistantScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
     if (more === "automations") return <AutomationsScreen api={api} session={session} onBack={closeSub} onOpenChat={openChatHere} onSignedOut={onSignedOut} />;
     if (more === "reviews") return <ReviewsScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
     if (more === "playground") return <PlaygroundScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} />;
     return <StatusScreen api={api} session={session} onBack={closeSub} onSignedOut={onSignedOut} onUnlink={onUnlink} />;
   })();
+  if (wide) {
+    const current: Place = tab === "more" ? more ?? "phone" : tab;
+    const go = (place: Place) => {
+      const main = place === "home" || place === "chats" || place === "orders" || place === "whatsapp";
+      if (place !== "chats") leaveChat(); // Chats keeps the one you had open
+      setMore(main ? null : place);
+      setTab(main ? place : "more");
+    };
+    return (
+      <WideLayout current={current} shop={session.shop} onSelect={go}>
+        {tab === "chats" ? <SideBySide list={page} chat={chat?.() ?? null} /> : <OnePage key={current}>{chat ? chat(leaveChat) : page}</OnePage>}
+      </WideLayout>
+    );
+  }
+
   // Pages slide along the tab bar; a page opened from More slides over it; a chat slides over everything.
   const pageRoute: Route = { key: tab === "more" ? `more:${more ?? "menu"}` : tab, group: tab, depth: tab === "more" && more !== null ? 1 : 0, order: TAB_ORDER[tab] };
   const pages = (
@@ -111,7 +140,7 @@ export function LinkedApp({ api, session, onSignedOut, onUnlink }: Props) {
   const chatRoute: Route = view.name === "chat" ? { key: `chat:${view.waId}`, group: "root", depth: 1, order: 0 } : PAGES_ROUTE;
   return (
     <SlideStage route={chatRoute}>
-      {view.name === "chat" ? <ChatScreen api={api} session={session} waId={view.waId} knownName={view.name_} onBack={() => setView({ name: "tab" })} onSignedOut={onSignedOut} /> : pages}
+      {chat ? chat(leaveChat) : pages}
     </SlideStage>
   );
 }

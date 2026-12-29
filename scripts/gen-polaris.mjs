@@ -28,7 +28,7 @@ const ICONS = [
   "Home", "HomeFilled", "Chat", "Order", "OrderFilled", "Phone", "PhoneIn", "PhoneOut", "Connect", "MenuHorizontal", "Automation", "Magic", "Star", "StarFilled", "Play", "LanguageTranslate",
   "Search", "Filter", "Image", "Clipboard", "Send", "Note", "Pin", "PinFilled", "Archive", "Check", "CheckCircle", "AlertCircle", "AlertDiamond", "AlertTriangle", "Info",
   "ChevronRight", "ChevronLeft", "ChevronDown", "ChevronUp", "X", "XCircle", "Clock", "Person", "Lock", "LockFilled", "Notification", "NotificationFilled",
-  "Exit", "Delete", "Edit", "Refresh", "Settings", "Wifi", "Disabled", "Reset", "ArrowLeft", "Flag", "Calendar", "Cart", "Store", "Email", "Undo", "Hide", "Plus", "Minus", "Delivery", "Package", "Link", "Mobile", "Import",
+  "Desktop", "Exit", "Delete", "Edit", "Refresh", "Settings", "Wifi", "Disabled", "Reset", "ArrowLeft", "Flag", "Calendar", "Cart", "Store", "Email", "Undo", "Hide", "Plus", "Minus", "Delivery", "Package", "Link", "Mobile", "Import",
 ];
 
 const camel = (name) => name.replace(/-([a-z0-9])/g, (_m, c) => c.toUpperCase());

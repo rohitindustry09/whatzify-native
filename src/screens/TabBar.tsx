@@ -3,7 +3,7 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, View, type LayoutCha
 import { Icon, Text, color, space, type IconName } from "../ui";
 
 export type Tab = "home" | "chats" | "orders" | "whatsapp" | "more";
-const TABS: { key: Tab; label: string; icon: IconName; active: IconName }[] = [
+export const TABS: { key: Tab; label: string; icon: IconName; active: IconName }[] = [
   { key: "home", label: "Home", icon: "home", active: "homeFilled" },
   { key: "chats", label: "Chats", icon: "chat", active: "chat" },
   { key: "orders", label: "Orders", icon: "order", active: "orderFilled" },

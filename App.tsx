@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import * as SecureStore from "expo-secure-store";
 import * as LocalAuthentication from "expo-local-authentication";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { createApi } from "./src/api";
@@ -12,6 +11,7 @@ import { bannerMemory } from "./src/bannerStore";
 import { createLockSettings } from "./src/lock";
 import { photoCache } from "./src/photoCache";
 import { PairScreen } from "./src/screens/PairScreen";
+import { secureStore } from "./src/secureStore";
 import { createSessionStore, type Session } from "./src/session";
 import { colors } from "./src/theme";
 import { useAppFonts } from "./src/ui/fonts";
@@ -21,8 +21,8 @@ type Phase = { name: "loading" } | { name: "pair"; notice?: string } | { name: "
 
 export default function App() {
   const api = useMemo(() => createApi({ baseUrl: API_BASE }), []);
-  const store = useMemo(() => createSessionStore(SecureStore), []);
-  const lockSettings = useMemo(() => createLockSettings(SecureStore), []);
+  const store = useMemo(() => createSessionStore(secureStore), []);
+  const lockSettings = useMemo(() => createLockSettings(secureStore), []);
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const { ready: fontsReady } = useAppFonts();
   const booting = phase.name === "loading" || !fontsReady; // nothing is drawn until the font is ready, so no screen flashes in the system font

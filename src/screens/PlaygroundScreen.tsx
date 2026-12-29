@@ -12,7 +12,7 @@ import { dockPad } from "./dock";
 
 const MAX_TEXT = 500;
 type Item = { kind: "msg" | "typing"; key: string; mine: boolean; body: string };
-type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; onBack?: () => void; onSignedOut: (notice: string) => void };
 
 /** A practice chat with the assistant, as a made-up customer. Nothing here reaches a real customer. */
 export function PlaygroundScreen({ api, session, onBack, onSignedOut }: Props) {

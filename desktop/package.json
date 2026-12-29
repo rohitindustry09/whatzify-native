@@ -1,0 +1,17 @@
+{
+  "name": "whatzify-desktop",
+  "productName": "Whatzify",
+  "version": "1.2.6",
+  "private": true,
+  "description": "Whatzify for Windows and Mac: the phone app's screens in a desktop window.",
+  "author": "Whatzify",
+  "main": "main.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -21,7 +21,7 @@ const TAB_LABELS: Record<Tab, string> = { orders: "Order messages", cart: "Cart 
 const tabsFor = (hasCart: boolean): readonly TabItem[] => (Object.keys(TAB_LABELS) as Tab[]).filter((k) => k !== "cart" || hasCart).map((key) => ({ key, label: TAB_LABELS[key] }));
 const TAB_KEY = pageKey("automations", "tab"); // kept so coming back from a chat opened from Activity finds the same tab
 const DATA_KEY = pageKey("automations", "data");
-type Props = { api: Api; session: Session; onBack: () => void; onOpenChat: (waId: string) => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; onBack?: () => void; onOpenChat: (waId: string) => void; onSignedOut: (notice: string) => void };
 
 /** The order messages, the chat wording, who gets them, and what was sent. Sending a test to a typed number stays in Shopify admin. */
 export function AutomationsScreen({ api, session, onBack, onOpenChat, onSignedOut }: Props) {

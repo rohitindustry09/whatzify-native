@@ -44,3 +44,7 @@ yarn-error.*
 .env
 *.keystore
 *-firebase-adminsdk-*.json
+
+# desktop program: exported screens and finished installers
+/desktop/web/
+/desktop/release/

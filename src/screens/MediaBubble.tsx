@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Icon, IconButton, Text, color, dialog, radius, space, type IconName } from "../ui";
 import type { ChatMedia } from "../api";
+import { deviceWords } from "../desktop";
 import { isRiskyFile, kindLabel, noteText, sizeLabel } from "../mediaFormat";
 import { useCachedPhoto } from "../useCachedPhoto";
 import { VideoNote } from "./VideoNote";
@@ -73,7 +74,7 @@ function FileTile({ media, url }: Props) {
   // A customer's file is untrusted: programs and scripts are never opened, and any other document asks first.
   const press = () => {
     if (isRiskyFile(media.name)) {
-      dialog("This file was not opened", "It is a kind of file that can run code on your phone, so Whatzify will not open it. Ask the customer to send a photo or a PDF instead.", [{ text: "OK" }]);
+      dialog("This file was not opened", deviceWords("It is a kind of file that can run code on your phone, so Whatzify will not open it. Ask the customer to send a photo or a PDF instead."), [{ text: "OK" }]);
       return;
     }
     if (media.kind === "document") dialog("Open this file?", "It came from a customer. Only open it if you trust it.", [{ text: "Cancel", style: "cancel" }, { text: "Open", onPress: open }]);

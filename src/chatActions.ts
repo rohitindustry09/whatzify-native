@@ -1,3 +1,4 @@
+import { deviceWords } from "./desktop";
 import type { ActResult, ChatContact, PhoneAction } from "./api";
 
 /** What the person can do to a chat from the phone, and the words to show when it does not work. No screens in here, so it is easy to test. */
@@ -51,7 +52,7 @@ export function actionNotice(result: Failed, kind: PhoneAction["type"]): string 
     case "network": return CREATES.has(kind) ? UNSURE : "Cannot reach the server. Check your internet connection and try again.";
     case "rate_limited": return result.retryAfterSec ? `Too many actions. Wait ${result.retryAfterSec} seconds and try again.` : "Please wait a moment and try again.";
     case "not_found": return "This chat no longer exists.";
-    case "unauthorized": return "This phone was signed out. Link it again with a new code.";
+    case "unauthorized": return deviceWords("This phone was signed out. Link it again with a new code.");
     // A gateway error can hide a send that went through, so for these the safe answer is the same as for no connection.
     case "invalid_code": case "server": return CREATES.has(kind) ? UNSURE : "The server had a problem. Please try again in a moment.";
   }

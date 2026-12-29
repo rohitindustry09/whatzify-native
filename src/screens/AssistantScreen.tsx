@@ -12,7 +12,7 @@ import { AssistantSkeleton } from "./loadingShapes";
 import { dockPad } from "./dock";
 
 const LENGTHS: readonly PillItem[] = [{ key: "short", label: "Short" }, { key: "medium", label: "Medium" }, { key: "detailed", label: "Detailed" }];
-type Props = { api: Api; session: Session; onBack: () => void; onSignedOut: (notice: string) => void };
+type Props = { api: Api; session: Session; onBack?: () => void; onSignedOut: (notice: string) => void };
 
 /** The AI assistant's name, tone and instructions, kept as numbered versions you can go back to. */
 export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {

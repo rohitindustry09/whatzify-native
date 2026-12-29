@@ -1,3 +1,4 @@
+import { deviceWords } from "./desktop";
 import type { Failure } from "./api";
 
 const SECONDS_PER_MINUTE = 60;
@@ -15,7 +16,7 @@ export function pairMessage(failure: Failure): string {
     case "network":
       return "Cannot reach the server. Check your internet connection and try again.";
     case "unauthorized":
-      return "This phone was signed out. Link it again with a new code.";
+      return deviceWords("This phone was signed out. Link it again with a new code.");
     case "server":
       return "The server had a problem. Please try again in a moment.";
   }
