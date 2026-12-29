@@ -16,6 +16,8 @@ type Props = {
   /** Sits at the right of the subtitle line, for example an unread count. */
   bottomRight?: ReactNode;
   footer?: ReactNode;
+  /** Sits at the far right, in the middle of the row, for example a remove button. */
+  trailing?: ReactNode;
   onPress?: () => void;
   /** This row's page is the one shown beside the list. */
   selected?: boolean;
@@ -27,7 +29,7 @@ type Props = {
 };
 
 /** A Polaris list row: an optional avatar or icon, a title and a quieter line under it, and things on the right. */
-export function Row({ leading, title, titleAdornment, topRight, subtitle, subtitleLines = 1, bottomRight, footer, onPress, selected = false, chevron = false, divider = true, accessibilityLabel }: Props) {
+export function Row({ leading, title, titleAdornment, topRight, subtitle, subtitleLines = 1, bottomRight, footer, trailing, onPress, selected = false, chevron = false, divider = true, accessibilityLabel }: Props) {
   const content = (
     <>
       {leading}
@@ -47,6 +49,7 @@ export function Row({ leading, title, titleAdornment, topRight, subtitle, subtit
         ) : null}
         {footer}
       </View>
+      {trailing}
       {chevron ? <Icon name="chevronRight" size={20} tint={color.iconSecondary} /> : null}
     </>
   );

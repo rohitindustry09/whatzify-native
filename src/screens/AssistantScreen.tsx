@@ -9,6 +9,7 @@ import { Badge, Button, Card, CardTitle, FilterPills, Row, SwitchRow, Text, Text
 import { resumeFields, resumeHint, resumeMinutesFrom, MAX_RESUME_MINUTES, MIN_RESUME_MINUTES } from "../autoResume";
 import { Header, LoadState, Notice, type Load } from "./parts";
 import { AssistantSkeleton } from "./loadingShapes";
+import { ResumeExceptCard } from "./ResumeExceptCard";
 import { dockPad } from "./dock";
 
 const LENGTHS: readonly PillItem[] = [{ key: "short", label: "Short" }, { key: "medium", label: "Medium" }, { key: "detailed", label: "Detailed" }];
@@ -31,15 +32,17 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
   }, [api, session.token, onSignedOut]);
   useEffect(() => { void fetchData(); }, [fetchData]);
 
-  const submit = async (fields: Record<string, string>) => {
-    if (working.current) return;
+  /** Saves, then reads the page again. Gives back what went wrong, or null when it was saved. */
+  const submit = async (fields: Record<string, string>): Promise<string | null> => {
+    if (working.current) return "Still saving the last change. Try again in a moment.";
     working.current = true;
     setBusy(true);
     try {
       const result = await api.assistantSave(session.token, fields);
-      if (!result.ok && result.reason === "unauthorized") { onSignedOut(pairMessage(result)); return; }
+      if (!result.ok && result.reason === "unauthorized") { const why = pairMessage(result); onSignedOut(why); return why; }
       setNotice({ text: saveNotice(result), ok: result.ok });
       if (result.ok) { const fresh = await api.assistant(session.token); if (fresh.ok) setData(fresh); }
+      return result.ok ? null : saveNotice(result);
     } finally {
       working.current = false;
       setBusy(false);
@@ -62,6 +65,9 @@ export function AssistantScreen({ api, session, onBack, onSignedOut }: Props) {
           <ScrollView contentContainerStyle={[styles.body, dockPad]} keyboardShouldPersistTaps="handled">
             <BrandCard key={`b${data.storeName}`} data={data} busy={busy} onSave={(storeName) => void submit({ intent: "brand", storeName })} />
             <ResumeCard key={`r${data.autoResume}${data.autoResumeMinutes}`} data={data} busy={busy} onSave={(on, minutes) => void submit(resumeFields(on, minutes))} />
+            {data.resumeExcept === null ? null : (
+              <ResumeExceptCard api={api} token={session.token} chats={data.resumeExcept} busy={busy} onSave={submit} onSignedOut={() => onSignedOut(pairMessage({ ok: false, reason: "unauthorized" }))} />
+            )}
             <PersonaCard key={`p${data.version}`} data={data} busy={busy} onSave={(fields) => void submit({ intent: "save", ...fields })} />
             <CardTitle>Earlier versions</CardTitle>
             <Card padded={false}>

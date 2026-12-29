@@ -30,16 +30,16 @@ const ok = <T,>(value: T): Promise<{ ok: true } & T> => Promise.resolve({ ok: tr
 export const fakeSession: Session = { token: "preview", shop: "thebrasstown.myshopify.com", deviceId: "preview", deviceName: "Rohit" };
 
 const CHATS: ChatSummary[] = [
-  { waId: "1", name: "Asha Verma", preview: "Can I get the Ganesha idol in 6 inch?", unread: 2, pinned: true, aiMode: "human", status: "open", at: ago(4), tags: ["vip"] },
-  { waId: "2", name: "+91 98765 43210", preview: "Yes, send the checkout link please", unread: 1, pinned: false, aiMode: "ai", status: "open", at: ago(26), tags: [] },
-  { waId: "3", name: "Meera Iyer", preview: "Thank you! Received the Lakshmi set today.", unread: 0, pinned: false, aiMode: "ai", status: "resolved", at: ago(190), tags: [] },
-  { waId: "4", name: "Dev Patel", preview: "Is the brass diya set in stock?", unread: 0, pinned: false, aiMode: "paused", status: "open", at: ago(1500), tags: [] },
-  { waId: "5", name: "Kiran Rao", preview: "Order ORD1042 has not arrived", unread: 3, pinned: false, aiMode: "human", status: "open", at: ago(2900), tags: ["delivery"] },
+  { waId: "1", name: "Asha Verma", preview: "Can I get the Ganesha idol in 6 inch?", unread: 2, pinned: true, aiMode: "human", status: "open", at: ago(4), tags: ["vip"], phone: "919811122334" },
+  { waId: "2", name: "+919876543210", preview: "Yes, send the checkout link please", unread: 1, pinned: false, aiMode: "ai", status: "open", at: ago(26), tags: [], phone: "919876543210" },
+  { waId: "3", name: "Meera Iyer", preview: "Thank you! Received the Lakshmi set today.", unread: 0, pinned: false, aiMode: "ai", status: "resolved", at: ago(190), tags: [], phone: "" },
+  { waId: "4", name: "Dev Patel", preview: "Is the brass diya set in stock?", unread: 0, pinned: false, aiMode: "paused", status: "open", at: ago(1500), tags: [], phone: "919777733344" },
+  { waId: "5", name: "Kiran Rao", preview: "Order ORD1042 has not arrived", unread: 3, pinned: false, aiMode: "human", status: "open", at: ago(2900), tags: ["delivery"], phone: "447700900123" },
 ];
 
 // More chats than fit on a screen, so the list can be scrolled and its position kept; the ones from the last hours are "today".
-for (let i = 0; i < 34; i++) {
-  CHATS.push({ waId: `10${i}`, name: `Customer ${i + 1}`, preview: i % 3 === 0 ? "Is this in stock?" : "Thank you!", unread: 0, pinned: false, aiMode: "ai", status: "open", at: ago(240 + i * 150), tags: [] });
+for (let i = 0; i < 230; i++) {
+  CHATS.push({ waId: `10${i}`, name: `Customer ${i + 1}`, preview: i % 3 === 0 ? "Is this in stock?" : "Thank you!", unread: 0, pinned: false, aiMode: "ai", status: "open", at: ago(240 + i * 150), tags: [], phone: `9198000${String(10000 + i).slice(-5)}` });
 }
 
 const ACTIVITY_KINDS = [["order_confirmation", "Order confirmation"], ["order_shipped", "Shipping update"], ["abandoned_cart", "Abandoned cart reminders"], ["review", "Review request"]] as const;
@@ -139,8 +139,8 @@ const WHATSAPP: WhatsappData = {
   commandPending: false, disconnects: [{ at: ago(1500), code: 428, reason: "Connection closed" }, { at: ago(4000), code: 408, reason: "Timed out" }], lastFailure: { error: "Number not on WhatsApp", at: ago(20) },
 };
 
-const ASSISTANT: AssistantData = {
-  version: 7, storeName: "The Brasstown", autoResume: false, autoResumeMinutes: 30,
+let assistant: AssistantData = {
+  version: 7, storeName: "The Brasstown", autoResume: false, autoResumeMinutes: 30, resumeExcept: [{ waId: "4", name: "Dev Patel", phone: "919777733344" }],
   cfg: { assistantName: "Tara", tone: "Warm and respectful", language: "English and Hindi", welcomeMessage: "Namaste! Welcome to The Brasstown. How can I help you today?", responseLength: "short", instructions: "Greet every customer warmly.\nNever promise a delivery date.", sessionIdleMinutes: 30 },
   versions: [{ id: "v7", version: 7, at: ago(300), name: "Tara" }, { id: "v6", version: 6, at: ago(4000), name: "Tara" }],
 };
@@ -213,10 +213,12 @@ export const fakeApi: Api = {
   mediaUrl: (path) => path,
   downloadTarget: () => ({ url: "https://preview.invalid/api/m/app-download", headers: { Authorization: "Bearer preview" } }),
   unlink: async () => ({ ok: true }),
-  chats: (_t, filter) => {
+  chats: (_t, filter, query, limit = 100) => {
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     const chats = filter === "unread" ? CHATS.filter((c) => c.unread > 0) : filter === "today" ? CHATS.filter((c) => new Date(c.at ?? 0) >= midnight) : CHATS;
-    return ok({ filter, q: "", total: chats.length, totalUnread: 6, chats });
+    const words = query.trim().toLowerCase();
+    const found = words ? chats.filter((c) => `${c.name} ${c.phone} ${c.preview}`.toLowerCase().includes(words.replace(/^\+/, ""))) : chats;
+    return ok({ filter, q: query, total: found.length, totalUnread: 6, chats: found.slice(0, limit) });
   },
   chat: async () => ({ ok: true, contact: CONTACT, messages: MESSAGES, calls: CALLS }),
   shopper: async () => ({
@@ -270,8 +272,17 @@ export const fakeApi: Api = {
   whatsappCommand: async () => ({ ok: true }),
   orders: (_t, q) => ok({ ...ORDERS_DATA, status: q.status, days: q.days }),
   orderAction: async () => ({ ok: true, message: "Message queued." }),
-  assistant: () => ok(ASSISTANT),
-  assistantSave: async () => ({ ok: true, message: "Saved." }),
+  assistant: () => ok(assistant),
+  assistantSave: async (_t, f) => {
+    if (f.intent === "resume") assistant = { ...assistant, autoResume: f.autoResume === "true", autoResumeMinutes: Number(f.autoResumeMinutes) };
+    if (f.intent === "resume_except") {
+      const ids = (text?: string) => (text ?? "").split(",").filter(Boolean);
+      const kept = (assistant.resumeExcept ?? []).filter((c) => !ids(f.remove).includes(c.waId));
+      const added = CHATS.filter((c) => ids(f.add).includes(c.waId)).map(({ waId, name, phone }) => ({ waId, name, phone }));
+      assistant = { ...assistant, resumeExcept: [...kept, ...added].sort((a, b) => a.name.localeCompare(b.name)) };
+    }
+    return { ok: true, message: "Saved." };
+  },
   automations: () => ok(AUTOMATIONS),
   automationsAction: async () => ({ ok: true, message: "Saved." }),
   activity: (_t, kind, before) => {

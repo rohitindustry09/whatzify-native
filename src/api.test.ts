@@ -103,7 +103,7 @@ test("a redirect is never followed, so the token cannot be sent somewhere else",
   assert.equal(calls[0]?.init.redirect, "error");
 });
 
-const SUMMARY = { waId: "919876543210", name: "Asha", preview: "hello", unread: 2, pinned: false, aiMode: "human", status: "open", at: "2026-12-15T10:00:00.000Z", tags: ["vip"] };
+const SUMMARY = { waId: "919876543210", name: "Asha", preview: "hello", unread: 2, pinned: false, aiMode: "human", status: "open", at: "2026-12-15T10:00:00.000Z", tags: ["vip"], phone: "919876543210" };
 
 test("the chat list is asked for with the filter and search encoded, and carries the token in the header only", async () => {
   const { api, calls } = apiWith(() => json(200, { ok: true, filter: "unread", q: "a&b #1", totalUnread: 2, chats: [SUMMARY] }));
@@ -295,7 +295,7 @@ test("the assistant is read tidily and saved as text fields only", async () => {
   assert.deepEqual(result, {
     ok: true, version: 3, storeName: "TheBrasstown", autoResume: true, autoResumeMinutes: 45,
     cfg: { assistantName: "Maya", tone: "warm", language: "English", welcomeMessage: "", responseLength: "short", instructions: "Say Namaste.", sessionIdleMinutes: 10 },
-    versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }],
+    versions: [{ id: "v3", version: 3, at: "2026-12-15T09:00:00.000Z", name: "Maya" }], resumeExcept: null,
   });
   const older = await apiWith(() => json(200, { ok: true, version: 1, storeName: "", cfg: { assistantName: "Maya" }, versions: [] })).api.assistant("t");
   assert.ok(older.ok);
@@ -528,6 +528,27 @@ test("a file link is only ever opened on this server", () => {
   assert.equal(api.mediaUrl(SIGNED), `${BASE}${SIGNED}`);
   assert.equal(api.mediaUrl("/media/ck1abc"), `${BASE}/media/ck1abc`);
   for (const bad of ["", "https://evil.example/x.png", "//evil.example/media/x", "/api/m/unlink", "/media/../api/m/unlink", "/media/a/b", "data:image/png;base64,AAAA", "/media/x?e=1&s=zz"]) assert.equal(api.mediaUrl(bad), "", bad);
+});
+
+test("a longer list is asked for by size, and a server that does not send numbers leaves them empty", async () => {
+  const { api, calls } = apiWith(() => json(200, { ok: true, filter: "all", q: "", total: 1, totalUnread: 0, chats: [{ ...SUMMARY, phone: undefined }] }));
+  const result = await api.chats("t", "all", "", 300);
+  assert.equal(calls[0]?.url, `${BASE}/api/m/chats?f=all&q=&n=300`);
+  assert.ok(result.ok);
+  if (result.ok) assert.equal(result.chats[0]?.phone, "");
+});
+
+test("the chats left out of auto-resume are read tidily, and a server that does not know them is told apart from an empty list", async () => {
+  const read = async (resumeExcept: unknown) => {
+    const r = await apiWith(() => json(200, { ok: true, version: 1, storeName: "", cfg: { assistantName: "Maya" }, versions: [], resumeExcept })).api.assistant("t");
+    assert.ok(r.ok);
+    return r.ok ? r.resumeExcept : undefined;
+  };
+  assert.deepEqual(await read([{ waId: "919876543210", name: "Asha", phone: "919876543210" }, { name: "no id" }, "junk", { waId: "5" }]),
+    [{ waId: "919876543210", name: "Asha", phone: "919876543210" }, { waId: "5", name: "+5", phone: "" }]);
+  assert.deepEqual(await read([]), []);
+  assert.equal(await read(undefined), null);
+  assert.equal(await read("junk"), null);
 });
 
 test("the chat list carries the real total, and an older server without one falls back to the rows it sent", async () => {

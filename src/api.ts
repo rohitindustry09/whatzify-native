@@ -17,6 +17,8 @@ export type UnlinkResult = { ok: true } | Failure;
 
 export type ChatSummary = {
   waId: string; name: string; preview: string; unread: number; pinned: boolean; aiMode: string; status: string; at: string | null; tags: string[];
+  /** The digits of the customer's number; empty when WhatsApp hides it (or the server is an older one). */
+  phone: string;
 };
 /** total is every chat the tab or search matches; chats are only the newest ones the server sends, so total can be larger. */
 export type ChatListData = { filter: string; q: string; total: number; totalUnread: number; chats: ChatSummary[] };
@@ -76,7 +78,13 @@ export type OrdersResult = ({ ok: true } & OrdersData) | Failure;
 export type OrderIntent = "send_confirmation" | "send_shipping";
 export type Persona = { assistantName: string; tone: string; language: string; welcomeMessage: string; responseLength: string; instructions: string; sessionIdleMinutes: number };
 export type AssistantVersion = { id: string; version: number; at: string; name: string };
-export type AssistantData = { version: number; storeName: string; autoResume: boolean; autoResumeMinutes: number; cfg: Persona; versions: AssistantVersion[] };
+/** A chat left out of auto-resume. */
+export type ExceptChat = { waId: string; name: string; phone: string };
+export type AssistantData = {
+  version: number; storeName: string; autoResume: boolean; autoResumeMinutes: number; cfg: Persona; versions: AssistantVersion[];
+  /** null: the server is an older one that cannot leave chats out yet. */
+  resumeExcept: ExceptChat[] | null;
+};
 export type AssistantResult = ({ ok: true } & AssistantData) | Failure;
 /** Text fields only, the same names the Shopify page's form uses. */
 export type SettingsFields = Record<string, string>;
@@ -175,7 +183,8 @@ export type Api = {
   pair: (code: string, deviceName: string) => Promise<PairResult>;
   ping: (token: string) => Promise<PingResult>;
   unlink: (token: string) => Promise<UnlinkResult>;
-  chats: (token: string, filter: string, query: string) => Promise<ChatListResult>;
+  /** `limit` asks for more than the newest 100. */
+  chats: (token: string, filter: string, query: string, limit?: number) => Promise<ChatListResult>;
   chat: (token: string, waId: string) => Promise<ChatResult>;
   shopper: (token: string, waId: string) => Promise<ShopperResult>;
   pulse: (token: string) => Promise<PulseResult>;
@@ -267,8 +276,14 @@ const parseSummary = (v: unknown): ChatSummary | null => {
   if (!o || !waId) return null;
   return {
     waId, name: str(o.name, `+${waId}`), preview: str(o.preview), unread: num(o.unread), pinned: flag(o.pinned), aiMode: str(o.aiMode, "ai"),
-    status: str(o.status, "open"), at: typeof o.at === "string" ? o.at : null, tags: strings(o.tags),
+    status: str(o.status, "open"), at: typeof o.at === "string" ? o.at : null, tags: strings(o.tags), phone: str(o.phone),
   };
+};
+
+const parseExcept = (v: unknown): ExceptChat | null => {
+  const o = asObject(v);
+  const waId = o ? str(o.waId) : "";
+  return o && waId ? { waId, name: str(o.name, `+${waId}`), phone: str(o.phone) } : null;
 };
 
 const MEDIA_KINDS = ["image", "video", "audio", "document"];
@@ -582,9 +597,10 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       if (raw.kind === "network") return NETWORK;
       return raw.status === 200 || raw.status === 401 ? { ok: true } : SERVER; // 401: the server had already signed this phone out
     },
-    async chats(token, filter, query) {
+    async chats(token, filter, query, limit) {
       const since = filter === "today" ? `&since=${encodeURIComponent(startOfToday(now()).toISOString())}` : ""; // the server cannot know where this phone's day began
-      const raw = await request(`/api/m/chats?f=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}${since}`, "GET", undefined, token);
+      const more = limit === undefined ? "" : `&n=${limit}`;
+      const raw = await request(`/api/m/chats?f=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}${more}${since}`, "GET", undefined, token);
       if (raw.kind === "network") return NETWORK;
       if (raw.status === 401) return { ok: false, reason: "unauthorized" };
       if (raw.status !== 200 || raw.body?.ok !== true || !Array.isArray(raw.body.chats)) return SERVER;
@@ -735,6 +751,7 @@ export function createApi({ baseUrl, fetchFn = fetch, timeoutMs = DEFAULT_TIMEOU
       return {
         ok: true, version: num(b.version), storeName: str(b.storeName), cfg: parsePersona(b.cfg), versions: rows(b.versions, parseVersion),
         autoResume: b.autoResume === true, autoResumeMinutes: typeof b.autoResumeMinutes === "number" && Number.isFinite(b.autoResumeMinutes) ? b.autoResumeMinutes : 30,
+        resumeExcept: Array.isArray(b.resumeExcept) ? rows(b.resumeExcept, parseExcept) : null,
       };
     },
     assistantSave: (token, fields) => save(token, "/api/m/assistant", fields),
